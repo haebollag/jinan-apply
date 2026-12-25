@@ -76,20 +76,61 @@ def check_data():
     for x in its:
         t.ok(bool(x.get("title", "").strip()), f"제목 있음: {x['id']}")
         t.ok(str(x.get("url", "")).startswith("http"), f"원문 url 있음: {x['id']}")
-        t.ok(bool(x.get("org")) and bool(x.get("source_name")), f"org/source_name: {x['id']}")
+        t.ok(bool(x.get("source_name")), f"source_name: {x['id']}")
+        t.ok(x.get("schedule") in ("date", "always", "budget", "unknown"), f"schedule 값: {x['id']}")
+        t.ok(x.get("issuer_status") in ("confirmed", "unknown"), f"issuer_status: {x['id']}")
+        t.ok(x["issuer_status"] == "unknown" or bool(x.get("org")), f"issuer 있음 또는 unknown: {x['id']}")
+        t.ok(bool(x.get("source_via")) and x.get("source_via_kind") in ("direct", "curation", "platform"),
+             f"수집 경로(source_via): {x['id']}")
+        if x["issuer_status"] == "confirmed" and x["source_via_kind"] != "direct":
+            t.ok(bool(x.get("issuer_basis")), f"발행 기관 근거(issuer_basis): {x['id']}")
         if x.get("deadline"):
             t.ok(re.match(r"\d{4}-\d{2}-\d{2}$", x["deadline"]) is not None, f"deadline 형식: {x['id']}")
             t.ok(x["needs_check"] is False, f"deadline 있으면 needs_check=false: {x['id']}")
             t.ok(x["state"] in ("open", "closed"), f"state open/closed: {x['id']}")
+            t.ok(x["schedule"] == "date", f"날짜 마감이면 schedule=date: {x['id']}")
         else:
             t.ok(x["needs_check"] is True, f"deadline 없으면 needs_check=true: {x['id']}")
-            t.ok(x["state"] == "unknown", f"deadline 없으면 state=unknown: {x['id']}")
+            t.ok(x["state"] in ("always", "budget", "unknown"), f"deadline 없으면 state=always/budget/unknown: {x['id']}")
+            t.ok(x["schedule"] == x["state"], f"schedule == state: {x['id']}")
+            t.ok(x.get("dday") is None, f"deadline 없으면 dday=null: {x['id']}")
         # 가짜·예시 데이터 표식이 끼어 있지 않은지
         t.ok(not re.search(r"예시|샘플|dummy|placeholder", x["title"], re.I), f"가짜 표식 없음: {x['id']}")
     # 실제 출처별 최소 1건
     for sid in ("jinan_gov_jobs", "jinan_gov_notice", "jinan_center", "jinan_youth", "work24"):
         t.ok(any(x["source_id"] == sid for x in its), f"{sid} 공고 존재")
-    w24 = [x for x in its if x["source_id"] == "work24"]
+    # 마감 유형별 실제 건
+    sched = {s: [x for x in its if x["schedule"] == s] for s in ("date", "always", "budget", "unknown")}
+    t.ok(len(sched["always"]) >= 1, f"상시 모집 항목 {len(sched['always'])}건")
+    t.ok(len(sched["budget"]) >= 1, f"예산 소진 시 항목 {len(sched['budget'])}건")
+    t.ok(len(sched["unknown"]) >= 1, f"일정 확인 필요 항목 {len(sched['unknown'])}건")
+    t.ok(all("연중" in (x.get("schedule_evidence") or "") or "상시" in (x.get("schedule_evidence") or "") or "수시" in (x.get("schedule_evidence") or "")
+             for x in sched["always"]), "상시 모집은 원문에 연중·상시·수시가 명시된 건만")
+    t.ok(all("소진" in (x.get("schedule_evidence") or "") for x in sched["budget"]), "예산 소진 시 근거 문구")
+    t.ok(not any("상시근로자" in (x.get("schedule_evidence") or "").replace(" ", "") for x in sched["always"]),
+         "'상시 근로자' 오분류 없음")
+    # 주최·발행 기관 vs 수집 경로 분리 (청년센터 월랑은 큐레이션 게시판)
+    youth = [x for x in its if x["source_id"] == "jinan_youth"]
+    t.ok(len(youth) > 0 and all(x["source_via_kind"] == "curation" and x["source_via"] == "청년센터 월랑" for x in youth),
+         f"월랑 수집 {len(youth)}건 source_via=청년센터 월랑(curation)")
+    t.ok(all(x.get("org") != "진안군 청년센터 월랑" and x.get("issuer") != "진안군 청년센터 월랑" for x in its),
+         "수집처(월랑)를 발행 기관으로 단정한 항목 없음")
+    y_conf = [x for x in youth if x["issuer_status"] == "confirmed"]
+    y_dept = [x for x in youth if x.get("issuer_dept")]
+    y_unknown = [x for x in youth if x["issuer_status"] == "unknown"]
+    print(f"   월랑 {len(youth)}건 → 주최 기관 분리 {len(y_conf)}건(부서까지 {len(y_dept)}건) · 판별 불가 {len(y_unknown)}건")
+    t.ok(len(y_conf) + len(y_unknown) == len(youth), "월랑 항목 전부 confirmed 또는 unknown")
+    t.ok(len(y_conf) >= 1 and any(x.get("issuer_dept") for x in youth), "월랑 항목에서 실제 부서(발행 기관) 추출")
+    w = [x for x in its if x["source_id"] == "work24"]
+    t.ok(all(x["source_via_kind"] == "platform" and x["source_via"] == "고용24 (진안군)" for x in w), "고용24 수집 경로(platform)")
+    t.ok(all(x.get("issuer_basis") == "고용24 채용공고 기업명" for x in w), "고용24 채용처=기업명 근거")
+    # 정렬: 날짜 마감 → 예산 소진 시 → 상시 모집 → 일정 확인 필요 → 마감
+    rank = {"open": 0, "budget": 1, "always": 2, "unknown": 3, "closed": 4}
+    st_rank = [rank[x["state"]] for x in its]
+    t.ok(st_rank == sorted(st_rank), "데이터 정렬: 날짜마감→예산소진→상시→일정확인→마감")
+    t.ok(ITEMS.get("schedule_counts", {}).get("always") == len(sched["always"]), "schedule_counts.always 일치")
+    t.ok(ITEMS.get("schedule_counts", {}).get("budget") == len(sched["budget"]), "schedule_counts.budget 일치")
+    w24 = w
     t.ok(all("work24.go.kr" in x["url"] for x in w24), "고용24 원문 링크")
     t.ok(all(x.get("phone") for x in w24 if x.get("phone")) or True, "전화번호 형식")
     for x in its:
@@ -142,6 +183,15 @@ def check_mobile(browser):
     t.ok(page.locator(".hero h1").inner_text().strip() == "진안 구인·지원", "헤더 제목")
     t.ok("구인공고·지원사업 마감" in page.locator(".hero .sub").inner_text(), "헤더 부제")
     t.ok(page.locator(".logo svg").count() == 1, "라운드 아이콘")
+    # 진안 포털 돌아가기 링크
+    pl = page.locator(".portal-link")
+    t.ok(pl.count() == 1 and pl.is_visible(), "상단 진안 포털 링크 있음")
+    t.ok(pl.get_attribute("href") == "https://jin-an.kr", "포털 링크 href=https://jin-an.kr")
+    t.ok(pl.get_attribute("target") is None, "포털 링크는 현재 창에서 이동(target 없음)")
+    t.ok("진안 포털" in pl.inner_text(), "포털 링크 문구")
+    plb = pl.bounding_box()
+    t.ok(plb["height"] <= 30 and plb["y"] < 40 and plb["x"] < 40, f"포털 링크 슬림(높이 {plb['height']:.0f}px) 상단 좌측")
+    t.ok(pl.evaluate("el => el.getBoundingClientRect().bottom <= document.querySelector('.hero').getBoundingClientRect().top + 1"), "포털 링크는 헤더 위")
     tabs = page.locator(".tab")
     t.ok(tabs.count() == 3, "탭 3개")
     t.ok(tabs.nth(0).get_attribute("data-tab") == "all" and "전체" in tabs.nth(0).inner_text(), "탭 전체")
@@ -150,11 +200,13 @@ def check_mobile(browser):
     t.ok("지원·모집" in tabs.nth(2).inner_text(), "탭 지원·모집")
     t.ok(page.locator(".fchip[data-filter=open]").get_attribute("aria-pressed") == "true", "기본 필터 진행 중만")
     t.ok("마감 포함" in page.locator(".fchip[data-filter=all]").inner_text(), "필터 마감 포함")
+    t.ok("상시·연중" in page.locator(".fchip[data-filter=ongoing]").inner_text(), "필터 상시·연중")
     t.ok("D-day 마감순" in page.locator(".sort-note").inner_text(), "정렬 표기")
 
     # 요약 배지
     t.ok("진행 중" in page.locator("#summary").inner_text(), "요약: 진행 중")
     t.ok("마감 임박" in page.locator("#summary").inner_text(), "요약: 마감 임박")
+    t.ok(page.locator("#sum-always-box").is_hidden(), "구인 탭(상시 0건)에서는 상시·연중 칩 숨김")
     cards = page.locator(".card")
     n_job = cards.count()
     t.ok(n_job > 0, "기본 탭 카드 있음")
@@ -168,9 +220,10 @@ def check_mobile(browser):
 
     # D-day 마감순 + 오른쪽 알약 배지
     dd = page.eval_on_selector_all(".card .dday", "els => els.map(e => e.textContent.trim())")
-    nums = [int(x.replace("D-", "").replace("D-DAY", "0")) for x in dd if x.startswith("D-")]
+    nums = [0 if x == "D-DAY" else int(x[2:]) for x in dd if x.startswith("D-")]
     t.ok(nums == sorted(nums), "D-day 오름차순 정렬")
-    t.ok(all(x.startswith("D-") or x in ("상시", "원문 확인", "마감") for x in dd), "D-day 알약 배지")
+    ALLOWED = ("상시 모집", "예산 소진 시", "일정 확인 필요", "마감")
+    t.ok(all(x.startswith("D-") or x in ALLOWED for x in dd), f"마감 배지 문구 {set(dd) - set(ALLOWED)}")
     t.ok(page.locator(".card .dday.urgent").count() == urgent_n, "D-3 이하 카드에 urgent(코랄) 배지")
     box = page.evaluate("""() => {
       const c = document.querySelector('.card'); const p = c.querySelector('.dday');
@@ -209,10 +262,63 @@ def check_mobile(browser):
     types = page.eval_on_selector_all(".card", "els => els.map(e => e.dataset.type)")
     t.ok(len(types) > 0 and all(x == "support" for x in types), "지원·모집 탭 → 지원 카드만")
     t.ok(page.locator(".card .badge.support").count() == len(types), "지원·모집 배지")
-    t.ok("원문 확인 필요" in page.locator("#list").inner_text(), "마감일 미표기 카드에 '원문 확인 필요' 배지")
-    t.ok(page.locator(".card .dday.unknown, .card .dday.always").count() >= 1, "미표기 카드 dday pill")
+    sup_text = page.locator("#list").inner_text()
+    t.ok("일정 확인 필요" in sup_text, "마감일 미표기 카드에 '일정 확인 필요' 배지")
+    t.ok("상시 모집" in sup_text and "예산 소진 시" in sup_text, "상시 모집·예산 소진 시 배지 표시")
+    t.ok(page.locator(".card .dday.unknown").count() >= 1, "일정 확인 필요 회색 pill")
+    t.ok(page.locator(".card .dday.always").count() == ITEMS["schedule_counts"]["always"], "상시 모집 pill 건수")
+    t.ok(page.locator(".card .dday.budget").count() == ITEMS["schedule_counts"]["budget"], "예산 소진 시 pill 건수")
     t.ok(int(page.locator("#sum-open").inner_text()) == len(types), "지원 탭 요약 갱신")
+    # 요약 칩: 상시·연중 N건 (0보다 클 때 표시)
+    t.ok(page.locator("#sum-always-box").is_visible() and "상시·연중" in page.locator("#sum-always-box").inner_text(), "상시·연중 요약 칩 표시")
+    always_n = int(page.locator("#sum-always").inner_text())
+    t.ok(always_n == ITEMS["schedule_counts"]["always"] + ITEMS["schedule_counts"]["budget"],
+         f"상시·연중 칩 = 상시 {ITEMS['schedule_counts']['always']} + 예산소진 {ITEMS['schedule_counts']['budget']} = {always_n}")
+    # 정렬: 날짜 마감(오름차순) → 예산 소진 시 → 상시 모집 → 일정 확인 필요
+    sched_seq = page.eval_on_selector_all(".card", "els => els.map(e => e.dataset.schedule)")
+    grp = {"date": 0, "budget": 1, "always": 2, "unknown": 3}
+    ranks = [grp.get(s, 9) for s in sched_seq]
+    t.ok(ranks == sorted(ranks), f"지원 탭 정렬: 날짜마감→예산소진→상시모집→일정확인 ({[sched_seq[i] for i in range(len(sched_seq)) if i==0 or sched_seq[i]!=sched_seq[i-1]]})")
+    d_seq = [int(page.locator(".card").nth(i).locator(".dday").inner_text()[2:]) for i, s in enumerate(sched_seq)
+             if s == "date" and page.locator(".card").nth(i).locator(".dday").inner_text().startswith("D-") and page.locator(".card").nth(i).locator(".dday").inner_text() != "D-DAY"]
+    t.ok(d_seq == sorted(d_seq), "지원 탭 날짜 마감 D-day 오름차순")
+    # 카드 기관줄: 실제 발행 기관 + 월랑 경유 태그 (수집처를 발행기관으로 단정하지 않음)
+    t.ok(page.locator(".card .via-tag").count() >= 1 and "월랑 경유" in page.locator(".card .via-tag").first.inner_text(), "카드에 '월랑 경유' 태그")
+    orgs = page.locator(".card-org").all_inner_texts()
+    t.ok(any("진안군청" in o for o in orgs), "카드 발행 기관에 실제 기관(진안군청) 표시")
+    t.ok(not any(o.strip().startswith("청년센터 월랑") for o in orgs), "카드 기관줄에 수집처(월랑) 단정 없음")
     page.screenshot(path=os.path.join(PREVIEW, "local_mobile_support.png"))
+
+    # 필터: 상시·연중만 모아 보기
+    page.locator(".fchip[data-filter=ongoing]").click()
+    page.wait_for_timeout(150)
+    og = page.eval_on_selector_all(".card", "els => els.map(e => e.dataset.schedule)")
+    t.ok(len(og) == always_n and all(s in ("budget", "always") for s in og), f"상시·연중 필터 → {len(og)}건(예산소진+상시)")
+    t.ok(og[:ITEMS["schedule_counts"]["budget"]] == ["budget"] * ITEMS["schedule_counts"]["budget"], "상시·연중 필터도 예산 소진 시가 먼저")
+    t.ok(overflow_x(page) <= 0, "상시·연중 필터 가로 넘침 0px")
+    page.screenshot(path=os.path.join(PREVIEW, "local_mobile_ongoing.png"))
+
+    # 상시 모집 카드 상세 시트: 마감일·주최·발행·수집 경로 분리
+    page.locator('.card[data-schedule="always"]').first.click()
+    page.wait_for_selector("#sheet.is-open", timeout=3000)
+    st_txt = page.locator("#sheet").inner_text()
+    t.ok("상시 모집" in st_txt and "연중" in st_txt, "상세: 상시 모집·연중 근거")
+    t.ok("주최·발행" in st_txt and "진안군청" in page.locator("#sheet .sh-org").inner_text(), "상세: 주최·발행 기관")
+    t.ok("수집 경로" in st_txt and "청년센터 월랑" in st_txt, "상세: 수집 경로 = 청년센터 월랑")
+    t.ok("월랑 경유" in page.locator("#sheet .sh-org").inner_text(), "상세 기관줄에 월랑 경유")
+    page.wait_for_timeout(380)
+    page.screenshot(path=os.path.join(PREVIEW, "local_mobile_sheet_always.png"))
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(460)
+    # 예산 소진 시 카드 상세
+    page.locator('.card[data-schedule="budget"]').first.click()
+    page.wait_for_selector("#sheet.is-open", timeout=3000)
+    bt = page.locator("#sheet").inner_text()
+    t.ok("예산 소진 시" in bt and "소진" in bt, "상세: 예산 소진 시 근거")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(460)
+    page.locator(".fchip[data-filter=open]").click()
+    page.wait_for_timeout(150)
 
     # 탭 전환: 전체
     tabs.nth(0).click()
@@ -234,6 +340,7 @@ def check_mobile(browser):
     op = page.evaluate("() => parseFloat(getComputedStyle(document.querySelector('.card.is-closed')).opacity)")
     t.ok(op < 0.8, f"마감 카드 흐리게(opacity {op})")
     t.ok(page.locator(".card.is-closed .dday.closed").count() == page.locator(".card.is-closed").count(), "마감 카드 dday=마감")
+    t.ok(page.locator(".list-divider").inner_text().strip().startswith("마감된 공고"), "마감 구분선 문구")
     page.screenshot(path=os.path.join(PREVIEW, "local_mobile_all_filter.png"))
 
     # 상세 시트 열기 (진행 중 카드)
@@ -251,6 +358,9 @@ def check_mobile(browser):
     t.ok("원문 보기" in page.locator("#sheet a.btn.primary").inner_text(), "원문 보기 버튼")
     t.ok(page.locator("#share-btn").count() == 1, "링크 공유 버튼")
     t.ok(page.locator("#sheet .sh-meta").count() == 1 and "마감일" in page.locator("#sheet .sh-meta").inner_text(), "상세 마감일 정보")
+    jt = page.locator("#sheet").inner_text()
+    if "고용24" in jt:
+        t.ok("채용처" in jt and "수집 경로" in jt and "고용24 (진안군)" in jt, "고용24 상세: 채용처 vs 수집 경로 분리")
     page.wait_for_timeout(360)  # 올라오는 애니메이션 끝난 뒤 위치 측정
     sheet_box = page.evaluate("""() => {
       const s = document.getElementById('sheet').getBoundingClientRect();

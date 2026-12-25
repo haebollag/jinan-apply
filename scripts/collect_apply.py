@@ -480,13 +480,31 @@ def collect_gov_notice(existing_jobs):
             deadline = extract_deadline(body_raw, posted)
             itype = "job" if NOTICE_JOB.search(title) else "support"
             title = title.strip().strip("<>").strip()
+            # 군청 게시판에 다른 기관（예: 가족센터·재단·경찰청） 공고가 올라온 경우 발행 기관을 분리
+            ext = extract_external_issuer(title, body_raw)
+            if ext:
+                issuer, issuer_dept, issuer_basis = ext["issuer"], ext["issuer_dept"], ext["issuer_basis"]
+                org_disp, dept_disp = issuer, ""
+            elif dept.startswith("농업기술센터"):
+                issuer, org_disp = "진안군 농업기술센터", "진안군 농업기술센터"
+                issuer_dept = dept[len("농업기술센터"):].strip() or ""
+                dept_disp = issuer_dept
+                issuer_basis = "진안군청 공지사항 게시 부서: 농업기술센터"
+            else:
+                issuer = org_disp = "진안군청"
+                issuer_dept = dept_disp = dept
+                issuer_basis = "진안군청 공지사항 게시 부서"
             items.append({
                 "id": f"gov-notice-{sid}",
                 "type": itype,
                 "title": title,
                 "deadline_basis": "접수·모집기간" if deadline else None,
-                "org": "진안군청",
-                "dept": dept,
+                "org": org_disp,
+                "dept": dept_disp,
+                "issuer": issuer,
+                "issuer_dept": issuer_dept,
+                "issuer_status": "confirmed",
+                "issuer_basis": issuer_basis,
                 "category": ("채용 공지" if itype == "job" else "모집 공지"),
                 "summary": summarize_lines(body, ["모집", "접수", "지원", "대상", "기간", "인원", "문의", "공모", "사업"], 4, 220)
                            or snippet(body, 140),
@@ -601,6 +619,146 @@ def collect_center():
 
 
 # --------------------------------------------------------------------------- #
+# 주최·발행 기관 vs 수집 경로, 마감 유형(날짜/상시/예산 소진/일정 확인)
+# --------------------------------------------------------------------------- #
+# 수집 경로(수집처) — 카드·상세에서 실제 주최·발행 기관과 구분해 보여 준다.
+#   direct   : 기관이 자기 게시판에 직접 올린 글
+#   curation : 다른 기관의 정책·모집을 모아 소개하는 큐레이션 게시판(청년센터 월랑)
+#   platform : 채용 플랫폼(고용24) — 실제 주체는 채용 기업
+SOURCE_VIA = {
+    "jinan_gov_jobs": ("진안군청 채용공고 게시판", "direct"),
+    "jinan_gov_notice": ("진안군청 공지사항 게시판", "direct"),
+    "jinan_center": ("진안군자원봉사센터 게시판", "direct"),
+    "jinan_youth": ("청년센터 월랑", "curation"),
+    "work24": ("고용24 (진안군)", "platform"),
+}
+ISSUER_BASIS_BY_SOURCE = {
+    "jinan_gov_jobs": "진안군청 채용공고 게시 부서",
+    "jinan_gov_notice": "진안군청 공지사항 게시 부서",
+    "jinan_center": "게시판 기관",
+    "work24": "고용24 채용공고 기업명",
+}
+
+# '신청기간 : 연중', '상시 모집', '수시 접수' 같은 명시 표현만 상시로 본다.
+# ('상시 근로자 5인 이상' 같은 무관한 '상시'는 먼저 지워 버린다)
+ALWAYS_PATTERNS = [
+    re.compile(r"(?:신청|접수|모집|공모)\s*기간?\s*[:：]?\s*(?:연중|상시|수시|계속)"),
+    re.compile(r"(?:연중|상시|수시)\s*모집"),
+    re.compile(r"(?:연중|상시|수시)\s*(?:접수|신청|운영)"),
+]
+BUDGET_PATTERN = re.compile(r"예산\s*소진|소진\s*시")
+
+
+def _schedule_text(it: dict) -> str:
+    return " ".join([it.get("title") or "", it.get("summary") or "", it.get("detail") or ""])
+
+
+def detect_always_evidence(it: dict) -> str | None:
+    text = re.sub(r"상시\s*(?:근로자|근무)", " ", _schedule_text(it))
+    for rx in ALWAYS_PATTERNS:
+        m = rx.search(text)
+        if m:
+            return collapse(m.group(0))
+    return None
+
+
+def detect_budget_evidence(it: dict) -> str | None:
+    text = collapse(_schedule_text(it))
+    m = BUDGET_PATTERN.search(text)
+    if not m:
+        return None
+    marker = r"(?:사업규모|지원내용|지원대상|신청방법|문의처|문의|대상|기간)\s*[:：]?"
+    before = list(re.finditer(marker, text[:m.start()]))
+    start = before[-1].start() if before else max(0, m.start() - 20)
+    nxt = re.search(marker, text[m.end():])
+    end = m.end() + nxt.start() if nxt else min(len(text), m.end() + 20)
+    seg = text[start:end].strip(" ·")
+    if len(seg) > 80:
+        seg = text[max(0, m.start() - 20): min(len(text), m.end() + 20)].strip(" ·")
+    return seg
+
+
+# 진안군청 부서·소속 기관 이름 (원문 '문의처·신청방법'에 적힌 그대로)
+YOUTH_DEPT_RE = re.compile(
+    r"(?:(?:농산촌미래국|농업기술센터|행정복지국|안전환경국|경제관광국|기획재정국)\s+)?"
+    r"[가-힣]{2,10}(?:과|소)\s+[가-힣]{2,12}(?:팀|계|과)"
+    r"|보건소\s*[가-힣]{2,12}팀"
+    r"|귀농귀촌\s*종합(?:지원)?센터|진안군일자리센터|진안\s*일자리센터"
+)
+
+
+def extract_youth_issuer(body: str, link_href: str) -> dict:
+    """청년센터 월랑 청년정책(큐레이션 게시판) 글에서 실제 주최·담당 기관을 원문 본문으로 읽는다.
+
+    월랑은 다른 기관(진안군청 부서·보건소·센터 등)의 정책·모집을 모아 소개하는 게시판이라
+    '문의처·신청방법'에 적힌 부서를 근거로 발행 기관을 정한다. 판별이 안 되면 unknown.
+    """
+    text = collapse(body or "")
+    dept = ""
+    basis = ""
+    for m in re.finditer(r"(?:문의처|신청방법|접수처|문의)\s*[:：]?\s*", text):
+        tail = text[m.end(): m.end() + 90]
+        dm = YOUTH_DEPT_RE.search(tail)
+        if dm:
+            dept = collapse(dm.group(0))
+            basis = f"원문 문의처·신청방법: {dept}"
+            break
+    if not dept:
+        dm = YOUTH_DEPT_RE.search(text)
+        if dm:
+            dept = collapse(dm.group(0))
+            basis = f"원문 본문: {dept}"
+    if dept:
+        dept = re.sub(r"^진안\s*일자리센터$", "진안군일자리센터", dept)
+        dept = re.sub(r"^(?:농산촌미래국|행정복지국|안전환경국|경제관광국|기획재정국|농업기술센터)\s+", "", dept)
+        return {"issuer": "진안군청", "issuer_dept": dept, "issuer_status": "confirmed",
+                "issuer_basis": basis}
+    if link_href and "jinan.go.kr" in link_href:
+        return {"issuer": "진안군청", "issuer_dept": "", "issuer_status": "confirmed",
+                "issuer_basis": "원문 링크안내: 진안군청 홈페이지(jinan.go.kr)"}
+    return {"issuer": "", "issuer_dept": "", "issuer_status": "unknown", "issuer_basis": ""}
+
+
+# 진안군청 게시판에 다른 기관 공고가 올라온 경우(예: 가족센터·재단·경찰청·선관위)
+EXTERNAL_ORG_RE = re.compile(
+    r"((?:[가-힣A-Za-z]{1,10}\s?){0,4}(?:재단|진흥원|경찰청|선거관리위원회|가족센터|사회적경제지원센터|대학교|공사|공단|협회|체육회|협의회|의료원))"
+)
+
+
+def _clean_org_name(s: str) -> str:
+    s = collapse(s)
+    s = re.sub(r"^(?:\d{2,4}\s*년(?:도)?|제\s*\d+\s*회)\s*", "", s)
+    s = re.sub(r"^(?:년|도|및)\s+", "", s)
+    return s.strip(" ·-–—:[]()")
+
+
+def extract_external_issuer(title: str, body: str) -> dict | None:
+    """진안군청 게시판 글 중 다른 기관이 주최·주관·모집 주체로 명시된 경우만 찾는다."""
+    t = collapse(title or "")
+    b = collapse(body or "")
+    # 1) 본문에 '○○에서 … 모집/개최' 또는 '주최·주관: ○○' 로 명시
+    for m in EXTERNAL_ORG_RE.finditer(b):
+        name = _clean_org_name(m.group(1))
+        if len(name) < 3:
+            continue
+        before = b[max(0, m.start() - 16): m.start()]
+        after = b[m.end(): m.end() + 14]
+        if re.search(r"(?:주최|주관|모집|접수처|문의)\s*[:：]?\s*$", before) or re.match(r"\s*(?:에서|에서는|주최|주관)", after):
+            return {"issuer": name, "issuer_dept": "", "issuer_status": "confirmed",
+                    "issuer_basis": f"원문 본문: {name}"}
+    # 2) 제목에 기관명이 그대로 (예: '진안군가족센터 … 모집')
+    m = EXTERNAL_ORG_RE.search(t)
+    if m:
+        name = _clean_org_name(m.group(1))
+        if len(name) >= 3:
+            if re.search(r"진안군\s*[-–~]", t) and "진안군" not in name:
+                name = "진안군·" + name
+            return {"issuer": name, "issuer_dept": "", "issuer_status": "confirmed",
+                    "issuer_basis": f"원문 제목: {name}"}
+    return None
+
+
+# --------------------------------------------------------------------------- #
 # 4. 진안군 청년센터 월랑 — 청년정책
 # --------------------------------------------------------------------------- #
 def _youth_policy_item(cat, title, sub_text, detail_url):
@@ -613,8 +771,10 @@ def _youth_policy_item(cat, title, sub_text, detail_url):
     if m:
         phone = extract_phone(m.group(1))
     deadline = None
+    period_text = None
     m = re.search(r"사업기간\s*:\s*(.+?)\s*(?:문의|$)", sub_text)
     if m:
+        period_text = collapse(m.group(1))
         ds = _dates_in(m.group(1), posted or TODAY)
         if ds:
             deadline = ds[-1][1]
@@ -622,6 +782,7 @@ def _youth_policy_item(cat, title, sub_text, detail_url):
     pid = pid_m.group(1) if pid_m else ""
     body = ""
     body_raw = ""
+    link_href = ""
     try:
         rv = http_get(detail_url)
         sv = BeautifulSoup(rv.text, "html.parser")
@@ -630,17 +791,37 @@ def _youth_policy_item(cat, title, sub_text, detail_url):
             body_raw = pc.get_text("\n", strip=True)
             body_raw = re.sub(r"^사업개요\s*", "", body_raw)
             body = collapse(body_raw)
+        # 상세 페이지의 정형 항목(사업기간·링크안내 등)
+        for row in sv.select(".info-row"):
+            lab = row.select_one(".info-label")
+            con = row.select_one(".info-content")
+            if not (lab and con):
+                continue
+            label = collapse(lab.get_text(" ", strip=True))
+            if label == "사업기간" and not period_text:
+                period_text = collapse(con.get_text(" ", strip=True)) or None
+            if label == "링크안내":
+                a = con.select_one("a[href]")
+                link_href = (a.get("href") if a else "") or collapse(con.get_text(" ", strip=True))
         if not phone and sv.select_one("main"):
             phone = extract_phone(sv.select_one("main").get_text(" ", strip=True))
     except Exception:
         pass
+    # 실제 주최·발행 기관 — 월랑(수집 경로)과 구분. 원문 문의처·신청방법의 부서명으로 판별
+    issuer_info = extract_youth_issuer(body, link_href)
     return {
         "id": f"youth-{pid}",
         "type": "support",
         "title": title,
         "deadline_basis": "사업기간 종료" if deadline else None,
-        "org": "진안군 청년센터 월랑",
-        "dept": f"청년정책 · {cat}" if cat else "청년정책",
+        "org": issuer_info["issuer"],
+        "dept": issuer_info["issuer_dept"],
+        "issuer": issuer_info["issuer"],
+        "issuer_dept": issuer_info["issuer_dept"],
+        "issuer_status": issuer_info["issuer_status"],
+        "issuer_basis": issuer_info["issuer_basis"],
+        "link_href": link_href,
+        "period_text": period_text,
         "category": cat or "청년정책",
         "summary": summarize_lines(body_raw, ["지원대상", "지원내용", "신청방법", "사업규모", "문의처", "대상", "지원"], 4, 220)
                    or snippet(body, 140),
@@ -963,32 +1144,72 @@ def dedupe(items):
 def finalize(items):
     out = []
     for it in items:
+        # 수집 경로(수집처)와 실제 주최·발행 기관을 구분해 둔다
+        via, via_kind = SOURCE_VIA.get(it.get("source_id"), ("", "direct"))
+        it["source_via"] = it.get("source_via") or via
+        it["source_via_kind"] = it.get("source_via_kind") or via_kind
+        it["issuer"] = it.get("issuer", it.get("org") or "")
+        it["issuer_dept"] = it.get("issuer_dept", it.get("dept") or "")
+        if "issuer_status" not in it:
+            it["issuer_status"] = "confirmed" if it["issuer"] else "unknown"
+        if not it.get("issuer_basis"):
+            it["issuer_basis"] = ISSUER_BASIS_BY_SOURCE.get(it.get("source_id"), "")
+
         d = it.get("deadline")
         dt = parse_ymd(d) if d else None
         posted = parse_ymd(it.get("posted")) if it.get("posted") else None
-        if dt:
+        always_ev = detect_always_evidence(it)
+        budget_ev = detect_budget_evidence(it)
+        period_note = it.get("period_note") or (f"사업기간 {it['period_text']}" if it.get("period_text") else None)
+
+        if always_ev:
+            # 원문에 신청기간 '연중·상시·수시'가 명시 — 사업기간 종료일은 마감일이 아니다
+            schedule, state = "always", "always"
+            it["dday"] = None
+            it["needs_check"] = True
+            it["schedule_evidence"] = always_ev
+            it["period_note"] = period_note
+            it["deadline"] = None
+            it["deadline_basis"] = None
+        elif dt:
+            schedule = "date"
             state = "open" if dt >= TODAY else "closed"
             it["dday"] = (dt - TODAY).days
             it["needs_check"] = False
             it.setdefault("deadline_basis", "마감일")
-        else:
-            state = "unknown"
+            it["deadline"] = dt.isoformat()
+        elif budget_ev:
+            # 원문에 '예산 소진 시 마감'만 명시 — 날짜 마감 없음
+            schedule, state = "budget", "budget"
             it["dday"] = None
             it["needs_check"] = True
+            it["schedule_evidence"] = budget_ev
+            it["deadline"] = None
+            it["deadline_basis"] = None
+        else:
+            schedule, state = "unknown", "unknown"
+            it["dday"] = None
+            it["needs_check"] = True
+            it["deadline"] = None
             it.setdefault("deadline_basis", None)
-            it["always"] = bool(re.search(r"연중|상시|수시\s*모집|계속\s*모집", (it.get("detail") or "") + " " + (it.get("summary") or "")))
         it["state"] = state
-        it["deadline"] = dt.isoformat() if dt else None
+        it["schedule"] = schedule
+        it["always"] = schedule == "always"
         it["posted"] = posted.isoformat() if posted else None
         out.append(it)
-    # 정렬: 진행 중(마감일 있는 것 D-day 오름차순) → 마감일 불명(등록일 최신순) → 마감(최근 마감순)
+    # 정렬: 1) 날짜 마감 진행 중(D-day 오름차순) 2) 예산 소진 시 3) 상시 모집 4) 일정 확인 필요 5) 마감(최근 마감순)
     def key(it):
         posted_ord = parse_ymd(it["posted"]).toordinal() if it.get("posted") else 0
-        if it["state"] == "open":
+        st = it["state"]
+        if st == "open":
             return (0, it["dday"], 0, it["title"])
-        if it["state"] == "unknown":
+        if st == "budget":
             return (1, 0, -posted_ord, it["title"])
-        return (2, -(it["dday"] or 0), 0, it["title"])
+        if st == "always":
+            return (2, 0, -posted_ord, it["title"])
+        if st == "unknown":
+            return (3, 0, -posted_ord, it["title"])
+        return (4, -(it["dday"] or 0), 0, it["title"])
     out.sort(key=key)
     return out
 
@@ -1077,28 +1298,46 @@ def main():
     # 기관별 실제 반영 건수로 갱신
     for s in sources:
         if s["status"] == "ok":
-            s["count"] = sum(1 for it in items if it["source_id"] == s["id"])
-            s["active"] = sum(1 for it in items if it["source_id"] == s["id"] and it["state"] == "open")
-            s["closed"] = sum(1 for it in items if it["source_id"] == s["id"] and it["state"] == "closed")
-            s["unknown"] = sum(1 for it in items if it["source_id"] == s["id"] and it["state"] == "unknown")
+            mine = [it for it in items if it["source_id"] == s["id"]]
+            s["count"] = len(mine)
+            s["active"] = sum(1 for it in mine if it["state"] != "closed")
+            s["closed"] = sum(1 for it in mine if it["state"] == "closed")
+            s["always"] = sum(1 for it in mine if it["state"] == "always")
+            s["budget"] = sum(1 for it in mine if it["state"] == "budget")
+            s["unknown"] = sum(1 for it in mine if it["state"] == "unknown")
             if s["active"]:
-                s["message"] = f"진행 중 {s['active']}건" + (
-                    f" · 마감 {s['closed']}건" if s["closed"] else "") + (
-                    f" · 마감일 미표기 {s['unknown']}건" if s["unknown"] else "")
+                extra = []
+                if s.get("always"):
+                    extra.append(f"상시·연중 {s['always']}건")
+                if s.get("budget"):
+                    extra.append(f"예산 소진 시 {s['budget']}건")
+                if s.get("unknown"):
+                    extra.append(f"일정 확인 {s['unknown']}건")
+                if s["closed"]:
+                    extra.append(f"마감 {s['closed']}건")
+                s["message"] = f"진행 중 {s['active']}건" + (" · " + " · ".join(extra) if extra else "")
             else:
                 s["message"] = f"수집 {s['count']}건 (지금 진행 중인 공고 없음)" + (
                     f" · 마감 {s['closed']}건" if s["closed"] else "")
         s["checked_at"] = NOW.strftime("%Y-%m-%d %H:%M")
 
     stamp = NOW.strftime("%Y-%m-%d %H:%M")
+    sched_counts = {
+        "open": sum(1 for it in items if it["state"] == "open"),
+        "closed": sum(1 for it in items if it["state"] == "closed"),
+        "always": sum(1 for it in items if it["state"] == "always"),
+        "budget": sum(1 for it in items if it["state"] == "budget"),
+        "unknown": sum(1 for it in items if it["state"] == "unknown"),
+    }
     payload = {
         "generated_at": NOW.isoformat(timespec="seconds"),
         "generated_label": stamp + " KST",
         "today": TODAY.isoformat(),
         "total": len(items),
-        "active": sum(1 for it in items if it["state"] == "open"),
-        "jobs_active": sum(1 for it in items if it["state"] == "open" and it["type"] == "job"),
-        "support_active": sum(1 for it in items if it["state"] == "open" and it["type"] == "support"),
+        "active": sum(1 for it in items if it["state"] != "closed"),
+        "jobs_active": sum(1 for it in items if it["state"] != "closed" and it["type"] == "job"),
+        "support_active": sum(1 for it in items if it["state"] != "closed" and it["type"] == "support"),
+        "schedule_counts": sched_counts,
         "work24_search_url": WORK24_SEARCH_URL,
         "items": items,
     }

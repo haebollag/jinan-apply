@@ -61,6 +61,15 @@ def check_http():
     items = json.loads(body)
     ok(st == 200 and items["total"] == len(items["items"]) and items["total"] > 0, f"items.json 총 {items.get('total')}건")
     ok(all(x["url"].startswith("http") for x in items["items"]), "모든 항목 원문 링크")
+    sc = items.get("schedule_counts", {})
+    ok(sc.get("always", 0) >= 1 and sc.get("budget", 0) >= 1 and sc.get("unknown", 0) >= 1,
+       f"라이브 분류: 날짜 {sc.get('open')}·마감 {sc.get('closed')}·상시 {sc.get('always')}·예산소진 {sc.get('budget')}·일정확인 {sc.get('unknown')}")
+    youth = [x for x in items["items"] if x["source_id"] == "jinan_youth"]
+    ok(youth and all(x.get("source_via_kind") == "curation" and x.get("org") != "진안군 청년센터 월랑" for x in youth),
+       f"라이브 월랑 {len(youth)}건 주최 기관 분리·수집 경로 curation")
+    ok(any(x.get("issuer_dept") for x in youth), "라이브 월랑 항목에 실제 부서(발행 기관) 분리")
+    st, hd, body = http_get(BASE + "/sw.js")
+    ok(b"jinan-apply-v2" in body, "sw.js 캐시 v2")
     st, hd, body = http_get(BASE + "/data/sources.json")
     src = json.loads(body)
     ok(st == 200 and len(src["sources"]) == 5, "sources.json 기관 5곳")
@@ -85,6 +94,7 @@ def check_ui():
         page.goto(BASE + "/", wait_until="networkidle")
         page.wait_for_selector(".card", timeout=15000)
         ok(page.locator(".hero h1").inner_text().strip() == "진안 구인·지원", "헤더 제목")
+        ok(page.locator(".portal-link").get_attribute("href") == "https://jin-an.kr" and page.locator(".portal-link").is_visible(), "상단 진안 포털 링크")
         ok(page.locator(".tab").count() == 3, "탭 3개")
         ok(page.locator(".card").count() > 0, f"카드 {page.locator('.card').count()}장")
         ok(page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth") <= 0, "모바일 가로 넘침 0px")
@@ -92,7 +102,7 @@ def check_ui():
         ok("region=52720" in page.locator("#work24-link").get_attribute("href"), "고용24 진안군 검색 버튼")
         page.screenshot(path=os.path.join(PREVIEW, "live_apply_mobile.png"))
 
-        # 상세 시트
+        # 상세 시트 (고용24 공고 → 채용처 vs 수집 경로)
         first = page.locator(".card").first
         title = first.locator(".card-title").inner_text().strip()
         first.click()
@@ -101,10 +111,48 @@ def check_ui():
         ok(page.locator("#sheet-title").inner_text().strip() == title, "상세 시트 제목 일치")
         ok("원문 보기" in page.locator("#sheet").inner_text(), "원문 보기 버튼")
         ok(page.evaluate("() => location.hash").startswith("#item="), "#item=<id> 주소")
+        sheet_txt = page.locator("#sheet").inner_text()
+        if "고용24" in sheet_txt:
+            ok("채용처" in sheet_txt and "수집 경로" in sheet_txt, "고용24 상세: 채용처 vs 수집 경로")
         page.screenshot(path=os.path.join(PREVIEW, "live_apply_sheet.png"))
         page.keyboard.press("Escape")
         page.wait_for_timeout(400)
         ok(page.locator("#sheet").is_hidden(), "Escape로 시트 닫힘")
+
+        # 지원·모집 탭: 상시·연중 요약 칩·배지·월랑 경유·정렬
+        page.locator(".tab[data-tab=support]").click()
+        page.wait_for_timeout(250)
+        sum_txt = page.locator("#summary").inner_text()
+        ok("상시·연중" in sum_txt, f"요약 칩 상시·연중: {sum_txt.replace(chr(10), ' ')}")
+        sup_txt = page.locator("#list").inner_text()
+        ok("상시 모집" in sup_txt and "예산 소진 시" in sup_txt and "일정 확인 필요" in sup_txt, "상시 모집·예산 소진 시·일정 확인 필요 배지")
+        ok(page.locator(".card .via-tag").count() >= 1 and "월랑 경유" in page.locator(".card .via-tag").first.inner_text(), "카드 '월랑 경유' 태그")
+        seq = page.eval_on_selector_all(".card", "els => els.map(e => e.dataset.schedule)")
+        grp = {"date": 0, "budget": 1, "always": 2, "unknown": 3}
+        ok([grp.get(s, 9) for s in seq] == sorted(grp.get(s, 9) for s in seq), "정렬: 날짜 → 예산 소진 시 → 상시 → 일정 확인")
+        ok(page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth") <= 0, "지원 탭 가로 넘침 0px")
+        page.screenshot(path=os.path.join(PREVIEW, "live_apply_support_via.png"))
+
+        # 상시·연중 필터
+        page.locator(".fchip[data-filter=ongoing]").click()
+        page.wait_for_timeout(250)
+        og = page.eval_on_selector_all(".card", "els => els.map(e => e.dataset.schedule)")
+        ok(len(og) >= 2 and all(s in ("budget", "always") for s in og), f"상시·연중 필터 {len(og)}건")
+        page.evaluate("() => window.scrollTo(0, 0)")
+        page.wait_for_timeout(150)
+        page.screenshot(path=os.path.join(PREVIEW, "live_apply_ongoing_fixed.png"))
+
+        # 상시 모집 상세 시트: 마감일·주최·발행·수집 경로
+        page.locator('.card[data-schedule="always"]').first.click()
+        page.wait_for_selector("#sheet.is-open", timeout=5000)
+        page.wait_for_timeout(450)
+        ast = page.locator("#sheet").inner_text()
+        ok("상시 모집" in ast and "연중" in ast, "상세: 상시 모집·연중 근거")
+        ok("주최·발행" in ast and "수집 경로" in ast and "청년센터 월랑" in ast, "상세: 주최·발행 vs 수집 경로")
+        ok("월랑 경유" in page.locator("#sheet .sh-org").inner_text(), "상세 기관줄 월랑 경유")
+        page.screenshot(path=os.path.join(PREVIEW, "live_apply_sheet_via.png"))
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(450)
         ok(len(errors) == 0, f"모바일 콘솔 오류 0: {errors[:2]}")
         ctx.close()
 

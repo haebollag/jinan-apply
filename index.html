@@ -20,6 +20,7 @@
   --ink:#191F28; --muted:#6B7684; --line:#E9ECF0; --line-2:#D5DAE1;
   --job:#2563EB; --job-bg:#EFF6FF; --job-ink:#1D4ED8;
   --sup:#16A34A; --sup-bg:#ECFDF3; --sup-ink:#15803D;
+  --teal:#0F766E; --teal-bg:#E9F5F4; --teal-ink:#14665F;
   --urgent:#EF4444; --urgent-bg:#FEF2F2;
   --warn:#B45309; --warn-bg:#FFF7E6; --ok:#16A34A; --ok-bg:#ECFDF3; --err:#DC2626; --err-bg:#FEF2F2;
   --chip:#EEF1F5;
@@ -40,6 +41,7 @@
     --ink:#F2F4F7; --muted:#9AA1AC; --line:#272B33; --line-2:#3A414D;
     --job:#5B96FF; --job-bg:#152036; --job-ink:#8AB4FF;
     --sup:#4ADE80; --sup-bg:#14261B; --sup-ink:#6EE79A;
+    --teal:#5EEAD4; --teal-bg:#122B2A; --teal-ink:#8FE6DB;
     --urgent:#F87171; --urgent-bg:#2E1818;
     --warn:#FBBF5C; --warn-bg:#2E2413; --ok:#4ADE80; --ok-bg:#14261B; --err:#F87171; --err-bg:#2E1818;
     --chip:#242933;
@@ -72,6 +74,14 @@ a{color:inherit}
 .wrap{max-width:1080px; margin:0 auto; padding:14px 14px calc(30px + env(safe-area-inset-bottom))}
 @media (min-width:720px){ .wrap{padding:18px 22px 44px} }
 
+/* ── 진안 포털로 돌아가기 링크 ─────────────────────────── */
+.portal-link{display:inline-flex; align-items:center; gap:2px; height:26px; margin:0 2px 8px; padding:0 10px 0 6px;
+  border:1px solid var(--line); border-radius:999px; background:var(--surface); color:var(--muted);
+  font-size:12px; font-weight:700; letter-spacing:-.01em; text-decoration:none; line-height:1; white-space:nowrap}
+.portal-link svg{width:13px; height:13px; flex:none}
+.portal-link:hover{color:var(--ink); border-color:var(--line-2)}
+.portal-link:focus-visible{outline:none; box-shadow:0 0 0 3px var(--focus)}
+
 /* ── 헤더 ─────────────────────────── */
 .hero{display:flex; align-items:center; gap:10px; margin:0 2px 8px}
 .logo{width:36px; height:36px; border-radius:11px; flex:none; display:grid; place-items:center; background:var(--logo-bg); color:var(--logo-ink);
@@ -98,6 +108,9 @@ a{color:inherit}
 .sum-item .dot{width:7px; height:7px; border-radius:50%; flex:none}
 .sum-item .dot.blue{background:var(--job)}
 .sum-item .dot.coral{background:var(--urgent)}
+.sum-item .dot.teal{background:var(--teal)}
+.sum-item.sum-always[hidden]{display:none}
+.sum-item.sum-always b{color:var(--teal-ink)}
 .sum-item.is-urgent{border-color:color-mix(in srgb, var(--urgent) 26%, var(--line)); background:var(--urgent-bg)}
 .sum-item.is-urgent b{color:var(--urgent)}
 .sum-item.is-urgent .dot.coral{box-shadow:0 0 0 3px color-mix(in srgb, var(--urgent) 18%, transparent)}
@@ -129,7 +142,7 @@ a{color:inherit}
 }
 
 /* ── 필터 줄 ─────────────────────────── */
-.toolbar{display:flex; align-items:center; justify-content:space-between; gap:8px; margin:10px 2px 10px}
+.toolbar{display:flex; align-items:center; justify-content:space-between; gap:6px 8px; flex-wrap:wrap; margin:10px 2px 10px}
 .filter{display:inline-flex; gap:6px}
 .fchip{appearance:none; border:1px solid var(--line); background:var(--surface); color:var(--muted);
   font-size:12.5px; font-weight:600; letter-spacing:-.01em; padding:0 12px; min-height:31px; border-radius:999px; cursor:pointer;
@@ -161,15 +174,19 @@ a{color:inherit}
 .dday{flex:none; margin-left:auto; font-size:12.5px; font-weight:800; letter-spacing:-.01em; line-height:1;
   padding:6px 10px; border-radius:999px; white-space:nowrap; background:var(--job-bg); color:var(--job-ink);
   border:1px solid color-mix(in srgb, var(--job) 18%, transparent)}
-.card[data-type="support"] .dday:not(.urgent):not(.closed):not(.always):not(.unknown){background:var(--sup-bg); color:var(--sup-ink); border-color:color-mix(in srgb, var(--sup) 20%, transparent)}
+.card[data-type="support"] .dday:not(.urgent):not(.closed):not(.always):not(.budget):not(.unknown){background:var(--sup-bg); color:var(--sup-ink); border-color:color-mix(in srgb, var(--sup) 20%, transparent)}
 .dday.urgent{background:var(--urgent); color:#FFFFFF; border-color:var(--urgent); box-shadow:0 2px 8px color-mix(in srgb, var(--urgent) 32%, transparent)}
 .dday.closed{background:var(--surface-2); color:var(--muted); border-color:var(--line); font-weight:700}
-.dday.always{background:var(--sup-bg); color:var(--sup-ink); border-color:color-mix(in srgb, var(--sup) 22%, transparent)}
+.dday.always{background:var(--teal-bg); color:var(--teal-ink); border-color:color-mix(in srgb, var(--teal) 26%, transparent); font-weight:700}
+.dday.budget{background:var(--warn-bg); color:var(--warn); border-color:color-mix(in srgb, var(--warn) 26%, transparent); font-weight:700}
 .dday.unknown{background:var(--surface-2); color:var(--muted); border-color:var(--line); font-weight:700; font-size:11.5px}
 .card-title{margin:0; font-size:16px; font-weight:750; letter-spacing:-.025em; line-height:1.36; color:var(--ink);
   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
 .card-org{margin:4px 0 0; font-size:12.5px; font-weight:500; color:var(--muted); letter-spacing:-.01em;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.via-tag{display:inline-flex; align-items:center; margin-left:5px; padding:1px 6px; border-radius:999px;
+  background:var(--chip); color:var(--muted); font-size:10.5px; font-weight:700; letter-spacing:-.01em; line-height:1.35; vertical-align:1px; white-space:nowrap}
+.org-unknown{color:var(--warn); font-weight:700}
 .card-chips{display:flex; align-items:center; gap:5px; margin-top:8px; flex-wrap:wrap}
 .card-foot{display:flex; align-items:center; gap:8px; margin-top:10px; padding-top:9px; border-top:1px dashed var(--line);
   font-size:12px; color:var(--muted); letter-spacing:-.01em}
@@ -250,6 +267,10 @@ a{color:inherit}
   background:var(--job-bg); color:var(--job-ink); vertical-align:middle}
 .sh-dday.urgent{background:var(--urgent); color:#fff}
 .sh-dday.closed{background:var(--surface-2); color:var(--muted)}
+.sh-dday.always{background:var(--teal-bg); color:var(--teal-ink)}
+.sh-dday.budget{background:var(--warn-bg); color:var(--warn)}
+.sh-dday.unknown{background:var(--surface-2); color:var(--muted)}
+.sh-org .via-tag{vertical-align:0}
 .sh-section{margin-top:14px}
 .sh-section h3{margin:0 0 5px; font-size:12.5px; font-weight:800; color:var(--muted); letter-spacing:-.01em}
 .sh-detail{margin:0; font-size:13.5px; line-height:1.62; color:var(--ink); white-space:pre-line; word-break:keep-all}
@@ -307,6 +328,7 @@ body.has-install-bar .wrap{padding-bottom:calc(92px + env(safe-area-inset-bottom
 </head>
 <body>
 <div class="wrap">
+  <a class="portal-link" href="https://jin-an.kr" aria-label="진안 포털로 돌아가기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>진안 포털</a>
   <header class="hero">
     <div class="logo" aria-hidden="true">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8 7V5.6A2.6 2.6 0 0 1 10.6 3h2.8A2.6 2.6 0 0 1 16 5.6V7"/><path d="M3 12.5h18"/><path d="M10.5 12.5v2h3v-2"/></svg>
@@ -321,6 +343,7 @@ body.has-install-bar .wrap{padding-bottom:calc(92px + env(safe-area-inset-bottom
   <div class="summary" id="summary" aria-live="polite">
     <span class="sum-item"><i class="dot blue"></i>진행 중 <b id="sum-open">–</b>건</span>
     <span class="sum-item is-urgent" id="sum-urgent-box"><i class="dot coral"></i>마감 임박 <b id="sum-urgent">–</b>건</span>
+    <span class="sum-item sum-always" id="sum-always-box" hidden><i class="dot teal"></i>상시·연중 <b id="sum-always">0</b>건</span>
   </div>
 
   <nav class="tabs-bar" id="tabs-bar" aria-label="분류">
@@ -334,6 +357,7 @@ body.has-install-bar .wrap{padding-bottom:calc(92px + env(safe-area-inset-bottom
   <div class="toolbar">
     <div class="filter" role="group" aria-label="마감 포함 여부">
       <button class="fchip" type="button" data-filter="open" aria-pressed="true">진행 중만</button>
+      <button class="fchip" type="button" data-filter="ongoing" aria-pressed="false">상시·연중</button>
       <button class="fchip" type="button" data-filter="all" aria-pressed="false">마감 포함</button>
     </div>
     <span class="sort-note" aria-hidden="true">D-day 마감순
@@ -421,55 +445,74 @@ body.has-install-bar .wrap{padding-bottom:calc(92px + env(safe-area-inset-bottom
   }
   function mdToday(){ const p = state.today.split('-'); return `${Number(p[1])}월 ${Number(p[2])}일 기준`; }
 
-  /* ── 상태 계산 (클라이언트 오늘 기준) ── */
+  /* ── 상태 계산 (클라이언트 오늘 기준) ──
+     schedule: date(날짜 마감) · always(상시 모집) · budget(예산 소진 시) · unknown(일정 확인 필요) */
   function derive(it){
-    if (it.deadline) {
+    const s = it.schedule || (it.deadline ? 'date' : (it.always ? 'always' : 'unknown'));
+    if (s === 'date' && it.deadline) {
       const d = diffDays(state.today, it.deadline);
-      return { dday: d, state: d >= 0 ? 'open' : 'closed' };
+      return { dday: d, state: d >= 0 ? 'open' : 'closed', kind: 'date' };
     }
-    return { dday: null, state: 'unknown', always: !!it.always };
+    if (s === 'always') return { dday: null, state: 'always', kind: 'always' };
+    if (s === 'budget') return { dday: null, state: 'budget', kind: 'budget' };
+    return { dday: null, state: 'unknown', kind: 'unknown' };
   }
+  const SCHED_LABEL = { always: '상시 모집', budget: '예산 소진 시', unknown: '일정 확인 필요' };
   function pillHTML(it, d){
-    if (d.state === 'open') {
-      const txt = d.dday === 0 ? 'D-DAY' : `D-${d.dday}`;
-      return `<span class="dday${d.dday <= 3 ? ' urgent' : ''}">${txt}</span>`;
+    if (d.kind === 'date') {
+      if (d.state === 'open') {
+        const txt = d.dday === 0 ? 'D-DAY' : `D-${d.dday}`;
+        return `<span class="dday${d.dday <= 3 ? ' urgent' : ''}">${txt}</span>`;
+      }
+      return `<span class="dday closed">마감</span>`;
     }
-    if (d.state === 'closed') return `<span class="dday closed">마감</span>`;
-    if (d.always) return `<span class="dday always">상시</span>`;
-    return `<span class="dday unknown">원문 확인</span>`;
+    return `<span class="dday ${d.kind}">${SCHED_LABEL[d.kind]}</span>`;
   }
 
   /* ── 필터·정렬 ── */
   function tabMatch(it){ return state.tab === 'all' || it.type === state.tab; }
   function visibleItems(){
     const rows = state.items.filter(tabMatch).map((it) => ({ it, ...derive(it) }));
-    const open = rows.filter((r) => r.state === 'open')
-      .sort((a, b) => a.dday - b.dday || a.it.title.localeCompare(b.it.title, 'ko'));
-    const unknown = rows.filter((r) => r.state === 'unknown')
-      .sort((a, b) => (b.it.posted || '').localeCompare(a.it.posted || '') || a.it.title.localeCompare(b.it.title, 'ko'));
+    const byDday = (a, b) => a.dday - b.dday || a.it.title.localeCompare(b.it.title, 'ko');
+    const byRecent = (a, b) => (b.it.posted || '').localeCompare(a.it.posted || '') || a.it.title.localeCompare(b.it.title, 'ko');
+    const open = rows.filter((r) => r.state === 'open').sort(byDday);
+    const budget = rows.filter((r) => r.state === 'budget').sort(byRecent);
+    const always = rows.filter((r) => r.state === 'always').sort(byRecent);
+    const unknown = rows.filter((r) => r.state === 'unknown').sort(byRecent);
     const closed = rows.filter((r) => r.state === 'closed')
       .sort((a, b) => b.dday - a.dday || a.it.title.localeCompare(b.it.title, 'ko'));
-    return { open, unknown, closed, total: rows.length };
+    return { open, budget, always, unknown, closed, total: rows.length };
+  }
+  function viaTagHTML(it){
+    // 수집처가 실제 주최·발행 기관과 다른 큐레이션 글(청년센터 월랑)만 카드에 작게 표기
+    return it.source_via_kind === 'curation' ? '<span class="via-tag">월랑 경유</span>' : '';
+  }
+  function issuerLine(it){
+    if (it.issuer_status === 'unknown' || !it.org) return '<span class="org-unknown">기관 원문 확인</span>';
+    return esc([it.org, it.dept].filter(Boolean).join(' · '));
   }
   function cardHTML(r){
     const it = r.it;
     const typeLabel = it.type === 'job' ? '구인' : '지원·모집';
-    const orgLine = [it.org, it.dept].filter(Boolean).join(' · ');
+    const orgLine = issuerLine(it);
     const chip = it.category ? `<span class="chip">${esc(it.category)}</span>` : '';
-    const check = r.state === 'unknown' && !r.always ? `<span class="badge check">원문 확인 필요</span>` : '';
+    const clock = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
     let footDate;
-    if (r.state === 'open') footDate = `<span class="dl${r.dday <= 3 ? ' urgent' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>마감 <b>${esc(fmtDate(it.deadline))}</b></span>`;
-    else if (r.state === 'closed') footDate = `<span class="dl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>마감 <b>${esc(fmtDate(it.deadline))}</b></span>`;
-    else footDate = `<span class="dl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>마감일 미표기</span>`;
+    if (r.state === 'open') footDate = `<span class="dl${r.dday <= 3 ? ' urgent' : ''}">${clock}마감 <b>${esc(fmtDate(it.deadline))}</b></span>`;
+    else if (r.state === 'closed') footDate = `<span class="dl">${clock}마감 <b>${esc(fmtDate(it.deadline))}</b></span>`;
+    else if (r.state === 'always') footDate = `<span class="dl">${clock}상시 모집 <b>마감일 없음</b></span>`;
+    else if (r.state === 'budget') footDate = `<span class="dl">${clock}<b>예산 소진 시</b> 마감</span>`;
+    else footDate = `<span class="dl">${clock}마감일 미표기</span>`;
     const posted = it.posted ? `<span class="posted">등록 ${esc(fmtDate(it.posted))}</span>` : '';
-    return `<article class="card${r.state === 'closed' ? ' is-closed' : ''}${r.state === 'unknown' ? ' is-unknown' : ''}" data-id="${esc(it.id)}" data-type="${esc(it.type)}" role="button" tabindex="0" aria-label="${esc(it.title)}">
+    const cls = r.state === 'closed' ? ' is-closed' : (r.state === 'unknown' ? ' is-unknown' : '');
+    return `<article class="card${cls}" data-id="${esc(it.id)}" data-type="${esc(it.type)}" data-schedule="${esc(r.kind)}" role="button" tabindex="0" aria-label="${esc(it.title)}">
       <div class="card-top">
         <span class="badge ${it.type === 'job' ? 'job' : 'support'}"><i></i>${typeLabel}</span>
         ${pillHTML(it, r)}
       </div>
       <h3 class="card-title">${esc(it.title)}</h3>
-      ${orgLine ? `<p class="card-org">${esc(orgLine)}</p>` : ''}
-      <div class="card-chips">${chip}${check}</div>
+      <p class="card-org">${orgLine}${viaTagHTML(it)}</p>
+      <div class="card-chips">${chip}</div>
       <div class="card-foot">${footDate}${posted}</div>
     </article>`;
   }
@@ -478,14 +521,23 @@ body.has-install-bar .wrap{padding-bottom:calc(92px + env(safe-area-inset-bottom
     if (!state.loaded) return;
     const v = visibleItems();
     const list = $('#list');
-    const openCount = v.open.length + v.unknown.length;
+    const activeRows = [...v.open, ...v.budget, ...v.always, ...v.unknown];
+    const openCount = activeRows.length;
     const urgentCount = v.open.filter((r) => r.dday <= 3).length;
+    const alwaysCount = v.budget.length + v.always.length;
     $('#sum-open').textContent = openCount;
     $('#sum-urgent').textContent = urgentCount;
     $('#sum-urgent-box').classList.toggle('is-urgent', urgentCount > 0);
+    const alwaysBox = $('#sum-always-box');
+    if (alwaysBox) { $('#sum-always').textContent = alwaysCount; alwaysBox.hidden = alwaysCount === 0; }
     $('#today-chip').textContent = mdToday();
     // 탭 숫자 (현재 필터 기준으로 보이는 건수)
-    const allRows = state.items.filter((it) => state.filter === 'all' || derive(it).state !== 'closed');
+    const allRows = state.items.filter((it) => {
+      const d = derive(it);
+      if (state.filter === 'all') return true;
+      if (state.filter === 'ongoing') return d.kind === 'always' || d.kind === 'budget';
+      return d.state !== 'closed';
+    });
     $$('.tab').forEach((t) => {
       const tab = t.dataset.tab;
       const n = allRows.filter((it) => tab === 'all' || it.type === tab).length;
@@ -497,11 +549,13 @@ body.has-install-bar .wrap{padding-bottom:calc(92px + env(safe-area-inset-bottom
       list.innerHTML = `<div class="empty">이 분류에는 지금 보여 줄 공고가 없어요.<br>다른 탭을 눌러 보세요.</div>`;
       return;
     }
-    if (state.filter === 'open') {
-      const rows = [...v.open, ...v.unknown];
-      list.innerHTML = rows.length ? rows.map(cardHTML).join('') : `<div class="empty">지금 진행 중인 공고가 없어요.<br><b>마감 포함</b>을 눌러 최근 마감된 공고를 볼 수 있어요.</div>`;
+    if (state.filter === 'ongoing') {
+      const rows = [...v.budget, ...v.always];
+      list.innerHTML = rows.length ? rows.map(cardHTML).join('') : `<div class="empty">지금 보여 줄 상시·연중 공고가 없어요.<br>다른 필터를 눌러 보세요.</div>`;
+    } else if (state.filter === 'open') {
+      list.innerHTML = activeRows.length ? activeRows.map(cardHTML).join('') : `<div class="empty">지금 진행 중인 공고가 없어요.<br><b>마감 포함</b>을 눌러 최근 마감된 공고를 볼 수 있어요.</div>`;
     } else {
-      let html = [...v.open, ...v.unknown].map(cardHTML).join('');
+      let html = activeRows.map(cardHTML).join('');
       if (v.closed.length) {
         html += `<div class="list-divider">마감된 공고 ${v.closed.length}건</div>` + v.closed.map(cardHTML).join('');
       }
@@ -513,22 +567,43 @@ body.has-install-bar .wrap{padding-bottom:calc(92px + env(safe-area-inset-bottom
   function sheetHTML(it){
     const d = derive(it);
     const typeLabel = it.type === 'job' ? '구인' : '지원·모집';
-    const orgLine = [it.org, it.dept && !String(it.dept).startsWith('청년정책') ? it.dept : ''].filter(Boolean).join(' · ');
+    const orgLine = issuerLine(it);
+    const isPlatform = it.source_via_kind === 'platform';
     let ddayInline = '';
-    if (d.state === 'open') ddayInline = `<span class="sh-dday${d.dday <= 3 ? ' urgent' : ''}">${d.dday === 0 ? 'D-DAY' : 'D-' + d.dday}</span>`;
-    else if (d.state === 'closed') ddayInline = `<span class="sh-dday closed">마감</span>`;
-    else if (d.always) ddayInline = `<span class="sh-dday">상시</span>`;
+    if (d.kind === 'date') {
+      if (d.state === 'open') ddayInline = `<span class="sh-dday${d.dday <= 3 ? ' urgent' : ''}">${d.dday === 0 ? 'D-DAY' : 'D-' + d.dday}</span>`;
+      else ddayInline = `<span class="sh-dday closed">마감</span>`;
+    } else if (d.kind === 'always') ddayInline = '<span class="sh-dday always">상시 모집</span>';
+    else if (d.kind === 'budget') ddayInline = '<span class="sh-dday budget">예산 소진 시</span>';
+    else ddayInline = '<span class="sh-dday unknown">일정 확인 필요</span>';
 
     let deadlineRow;
-    if (d.state === 'open' || d.state === 'closed') {
+    if (d.kind === 'date') {
       const basis = it.deadline_basis ? `${esc(it.deadline_basis)} 기준` : '마감일';
       deadlineRow = `<div><dt>마감일</dt><dd>${esc(fmtLong(it.deadline))} ${ddayInline}<small>${basis}${d.state === 'closed' ? ' · 이미 마감된 공고예요' : ''}</small></dd></div>`;
-    } else if (d.always) {
-      deadlineRow = `<div><dt>마감일</dt><dd>상시 운영 ${ddayInline}<small>공고문에 별도 마감일이 표기되지 않았어요. 원문에서 꼭 확인하세요.</small></dd></div>`;
+    } else if (d.kind === 'always') {
+      const ev = it.schedule_evidence ? `원문에 “${esc(it.schedule_evidence)}”으로 적혀 있어요.` : '원문에 상시·연중으로 적혀 있어요.';
+      const per = it.period_note ? ` (${esc(it.period_note)})` : '';
+      deadlineRow = `<div><dt>마감일</dt><dd>${ddayInline}<small>${ev}${per} 마감일은 원문에서 확인하세요.</small></dd></div>`;
+    } else if (d.kind === 'budget') {
+      const ev = it.schedule_evidence ? `원문 안내: ${esc(it.schedule_evidence)}` : '원문에 예산 소진 시 마감으로 안내되어 있어요.';
+      deadlineRow = `<div><dt>마감일</dt><dd>${ddayInline}<small>${ev}</small></dd></div>`;
     } else {
-      deadlineRow = `<div><dt>마감일</dt><dd><span class="badge check">원문 확인 필요</span><small>공고문에 마감일이 적혀 있지 않아요. 등록일은 ${it.posted ? esc(fmtLong(it.posted)) : '미표기'}이며 원문에서 확인하세요.</small></dd></div>`;
+      deadlineRow = `<div><dt>마감일</dt><dd>${ddayInline}<small>공고문에 마감일이 적혀 있지 않아요. 등록일은 ${it.posted ? esc(fmtLong(it.posted)) : '미표기'}이며 원문에서 확인하세요.</small></dd></div>`;
     }
     const rows = [deadlineRow];
+    // 주최·발행 기관 vs 수집 경로 분리 표기
+    const issuerVal = (it.issuer_status === 'unknown' || !it.org)
+      ? '<span class="org-unknown">기관 원문 확인</span>'
+      : esc([it.org, it.dept].filter(Boolean).join(' · '));
+    const issuerNote = it.issuer_basis ? `<small>${esc(it.issuer_basis)}</small>` : '';
+    rows.push(`<div><dt>${isPlatform ? '채용처' : '주최·발행'}</dt><dd>${issuerVal}${issuerNote}</dd></div>`);
+    if (it.source_via) {
+      let viaNote = '';
+      if (it.source_via_kind === 'curation') viaNote = '<small>월랑이 다른 기관의 정책·모집을 모아 소개한 글을 통해 모았어요</small>';
+      else if (isPlatform) viaNote = '<small>고용24 채용정보 목록에서 모은 공고 · 채용처는 기업명 기준</small>';
+      rows.push(`<div><dt>수집 경로</dt><dd>${esc(it.source_via)}${viaNote}</dd></div>`);
+    }
     if (it.posted) rows.push(`<div><dt>등록일</dt><dd>${esc(fmtLong(it.posted))}</dd></div>`);
     if (it.category) rows.push(`<div><dt>분류</dt><dd>${it.type === 'job' ? '구인' : '지원·모집'} · ${esc(it.category)}</dd></div>`);
     if (it.location) rows.push(`<div><dt>근무지</dt><dd>${esc(it.location)}</dd></div>`);
@@ -544,17 +619,17 @@ body.has-install-bar .wrap{padding-bottom:calc(92px + env(safe-area-inset-bottom
       <div class="sh-badges">
         <span class="badge ${it.type === 'job' ? 'job' : 'support'}"><i></i>${typeLabel}</span>
         ${it.category ? `<span class="chip">${esc(it.category)}</span>` : ''}
-        ${d.state === 'unknown' && !d.always ? '<span class="badge check">원문 확인 필요</span>' : ''}
+        ${d.kind === 'unknown' ? '<span class="badge check">일정 확인 필요</span>' : ''}
       </div>
       <h2 class="sh-title" id="sheet-title">${esc(it.title)}</h2>
-      ${orgLine ? `<p class="sh-org">${esc(orgLine)}</p>` : ''}
+      <p class="sh-org">${orgLine}${viaTagHTML(it)}</p>
       <dl class="sh-meta">${rows.join('')}</dl>
       ${summaryText}${detailBlock}
       <div class="sh-actions">
         <a class="btn primary${it.type === 'support' ? ' support' : ''}" href="${esc(it.url)}" target="_blank" rel="noopener">원문 보기 <span aria-hidden="true">↗</span></a>
         <button class="btn ghost" id="share-btn" type="button">링크 공유</button>
       </div>
-      <p class="sh-src">출처: ${esc(it.source_name || '')} · 자동 수집 ${state.meta && state.meta.generated_label ? esc(state.meta.generated_label) : ''}</p>`;
+      <p class="sh-src">자동 수집: ${esc(it.source_name || '')} · ${state.meta && state.meta.generated_label ? esc(state.meta.generated_label) : ''}</p>`;
   }
 
   function openSheet(id, opts){

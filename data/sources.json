@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-26T06:02:03+09:00",
- "generated_label": "2026-12-26 06:02 KST",
+ "generated_at": "2026-12-26T06:10:36+09:00",
+ "generated_label": "2026-12-26 06:10 KST",
  "work24_search_url": "https://www.work24.go.kr/wk/a/b/1200/retriveDtlEmpSrchList.do?region=52720&webIsOut=region",
  "sources": [
   {
@@ -14,8 +14,10 @@
    "error": null,
    "active": 1,
    "closed": 6,
+   "always": 0,
+   "budget": 0,
    "unknown": 0,
-   "checked_at": "2026-12-26 06:02"
+   "checked_at": "2026-12-26 06:10"
   },
   {
    "id": "jinan_gov_notice",
@@ -24,12 +26,14 @@
    "url": "https://www.jinan.go.kr/board/list.jinan?boardId=BBS_0000026&menuCd=DOM_000000107001001000",
    "status": "ok",
    "count": 11,
-   "message": "진행 중 3건 · 마감 6건 · 마감일 미표기 2건",
+   "message": "진행 중 5건 · 일정 확인 2건 · 마감 6건",
    "error": null,
-   "active": 3,
+   "active": 5,
    "closed": 6,
+   "always": 0,
+   "budget": 0,
    "unknown": 2,
-   "checked_at": "2026-12-26 06:02"
+   "checked_at": "2026-12-26 06:10"
   },
   {
    "id": "jinan_center",
@@ -42,8 +46,10 @@
    "error": null,
    "active": 0,
    "closed": 6,
+   "always": 0,
+   "budget": 0,
    "unknown": 0,
-   "checked_at": "2026-12-26 06:02"
+   "checked_at": "2026-12-26 06:10"
   },
   {
    "id": "jinan_youth",
@@ -52,12 +58,14 @@
    "url": "https://www.jinanyouth.kr/program/policy",
    "status": "ok",
    "count": 54,
-   "message": "진행 중 10건 · 마감 1건 · 마감일 미표기 43건",
+   "message": "진행 중 53건 · 상시·연중 5건 · 예산 소진 시 1건 · 일정 확인 42건 · 마감 1건",
    "error": null,
-   "active": 10,
+   "active": 53,
    "closed": 1,
-   "unknown": 43,
-   "checked_at": "2026-12-26 06:02"
+   "always": 5,
+   "budget": 1,
+   "unknown": 42,
+   "checked_at": "2026-12-26 06:10"
   },
   {
    "id": "work24",
@@ -71,8 +79,10 @@
    "method": "html",
    "active": 65,
    "closed": 0,
+   "always": 0,
+   "budget": 0,
    "unknown": 0,
-   "checked_at": "2026-12-26 06:02"
+   "checked_at": "2026-12-26 06:10"
   }
  ],
  "total": 143,
