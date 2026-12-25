@@ -1,0 +1,1130 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+진안 구인·지원(apply.jin-an.kr) 자동 수집기 — 비용 0원 순수 Python.
+
+진안의 채용공고·지원사업 모집 공고를 하루 1회 읽어
+  - data/items.json    : 실제로 지금 긁힌 구인·지원 공고 목록
+  - data/sources.json  : 기관별 성공/실패·건수·마지막 확인 시각
+을 만든다.
+
+수집 대상 (5곳)
+  1. 진안군청 채용공고        jinan.go.kr  BBS_0000054  ([진행중]/[종료], 게시기간=마감일)
+  2. 진안군청 공지사항        jinan.go.kr  BBS_0000026  (채용/모집/입주/공모 키워드 필터)
+  3. 진안군자원봉사센터        jinancenter.co.kr  (채용/모집 글)
+  4. 진안군 청년센터 월랑 청년정책  jinanyouth.kr/program/policy
+  5. 고용24 진안군             work24.go.kr  (지역코드 52720)
+       - WORK24_API_KEY 가 있으면 공식 오픈 API(채용정보 목록)를 먼저 시도,
+       - 없거나 실패하면 로그인 없이 열리는 공개 목록 페이지를 파싱,
+       - 둘 다 막히면 지어내지 않고 sources.json 에 status="api_key_needed".
+
+원칙
+  * 가짜·예시 데이터 금지: 실제로 지금 긁힌 공고만 담는다.
+  * 마감일을 본문에서 읽지 못하면 deadline=null · needs_check=true (화면에 '원문 확인 필요').
+  * 한 기관이 실패해도 전체가 죽지 않는다(try/except). 실패는 sources.json 에 그대로 남긴다.
+  * 0건이거나 모든 기관이 실패하면 exit 1 (GitHub Actions 실패 → 관리자 알림).
+
+라이브러리: requests, beautifulsoup4
+"""
+from __future__ import annotations
+
+import concurrent.futures as cf
+import difflib
+import json
+import os
+import re
+import sys
+import traceback
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from urllib.parse import urljoin
+
+import requests
+from bs4 import BeautifulSoup
+
+# --------------------------------------------------------------------------- #
+# 기준 시각 · 경로
+# --------------------------------------------------------------------------- #
+KST = timezone(timedelta(hours=9))
+NOW = datetime.now(KST)
+TODAY = NOW.date()
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = ROOT / "data"
+ITEMS_PATH = DATA_DIR / "items.json"
+SOURCES_PATH = DATA_DIR / "sources.json"
+
+USER_AGENT = "JinanApplyBot/1.0 (+https://apply.jin-an.kr; Jinan jobs & support collector)"
+HEADERS = {
+    "User-Agent": USER_AGENT,
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8",
+}
+TIMEOUT = 25
+WORK24_REGION = "52720"  # 전북 진안군
+WORK24_SEARCH_URL = (
+    "https://www.work24.go.kr/wk/a/b/1200/retriveDtlEmpSrchList.do?region=52720&webIsOut=region"
+)
+
+GOV_BASE = "https://www.jinan.go.kr"
+GOV_JOBS_BOARD = "BBS_0000054"
+GOV_JOBS_MENU = "DOM_000000107001003000"
+GOV_NOTICE_BOARD = "BBS_0000026"
+GOV_NOTICE_MENU = "DOM_000000107001001000"
+
+CENTER_BASE = "http://www.jinancenter.co.kr"
+YOUTH_BASE = "https://www.jinanyouth.kr"
+WORK24_BASE = "https://www.work24.go.kr"
+
+# 기관 메타 (화면 하단 신뢰도 섹션 순서)
+SOURCE_META = [
+    {"id": "jinan_gov_jobs", "name": "진안군청 채용공고", "short": "진안군청 채용공고",
+     "url": f"{GOV_BASE}/board/list.jinan?boardId={GOV_JOBS_BOARD}&menuCd={GOV_JOBS_MENU}"},
+    {"id": "jinan_gov_notice", "name": "진안군청 공지사항", "short": "진안군청 공지사항",
+     "url": f"{GOV_BASE}/board/list.jinan?boardId={GOV_NOTICE_BOARD}&menuCd={GOV_NOTICE_MENU}"},
+    {"id": "jinan_center", "name": "진안군자원봉사센터", "short": "진안군자원봉사센터",
+     "url": f"{CENTER_BASE}/bbs/rwdboard"},
+    {"id": "jinan_youth", "name": "진안군 청년센터 월랑", "short": "청년센터 월랑",
+     "url": f"{YOUTH_BASE}/program/policy"},
+    {"id": "work24", "name": "고용24 (진안군)", "short": "고용24",
+     "url": WORK24_SEARCH_URL},
+]
+
+# --------------------------------------------------------------------------- #
+# HTTP
+# --------------------------------------------------------------------------- #
+def http_get(url: str, timeout: int = TIMEOUT) -> requests.Response:
+    last = None
+    for attempt in range(2):
+        try:
+            r = requests.get(url, headers=HEADERS, timeout=timeout)
+            r.raise_for_status()
+            return r
+        except requests.RequestException as e:
+            last = e
+            if attempt == 0:
+                continue
+    raise last  # type: ignore[misc]
+
+
+def collapse(s: str) -> str:
+    return re.sub(r"\s+", " ", (s or "")).strip()
+
+
+# --------------------------------------------------------------------------- #
+# 날짜 읽기
+# --------------------------------------------------------------------------- #
+DATE_RE = re.compile(r"(?:(\d{4})\s*[.\-/]\s*)?(\d{1,2})\s*[.\-/]\s*(\d{1,2})\s*\.?")
+KOR_DATE_RE = re.compile(r"(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일")
+
+# 신청·접수·공고 기간을 가리키는 라벨 (사업/근무/교육 기간은 제외)
+PERIOD_LABEL_RE = re.compile(
+    r"(?:접수|공고|모집|신청|공모|응모|원서\s*접수|제출)\s*기간|원서\s*접수|접수일|신청기간|마감일"
+)
+# '신청: 2026. 12. 1. ~ 12. 14.' 처럼 콜론으로 바로 날짜가 오는 표기
+LABEL_COLON_RE = re.compile(r"(?:신청|접수|공모|모집|공고|응모|원서\s*접수)\s*[:：]")
+
+
+def _mk_date(y, m, d, ref: date) -> date | None:
+    try:
+        if y is None:
+            y = ref.year
+            cand = date(y, m, d)
+            # 연도가 빠졌고 ref보다 6개월 넘게 이전이면 내년으로 본다
+            if cand < ref - timedelta(days=180):
+                cand = date(y + 1, m, d)
+            return cand
+        return date(y, m, d)
+    except ValueError:
+        return None
+
+
+def _dates_in(seg: str, ref: date):
+    """문자열 안의 날짜 후보 [(위치, date)] 를 순서대로."""
+    out = []
+    # '12월 5일~11일' 처럼 월을 한 번만 쓴 범위
+    for m in re.finditer(r"(\d{1,2})\s*월\s*(\d{1,2})\s*일?\s*[~∼\-–]\s*(?:(\d{1,2})\s*월\s*)?(\d{1,2})\s*일", seg):
+        m1, d1 = int(m.group(1)), int(m.group(2))
+        m2 = int(m.group(3)) if m.group(3) else m1
+        d2 = int(m.group(4))
+        if 1 <= m1 <= 12 and 1 <= m2 <= 12:
+            dt1 = _mk_date(None, m1, d1, ref)
+            dt2 = _mk_date(None, m2, d2, ref)
+            if dt1:
+                out.append((m.start(), dt1))
+            if dt2:
+                out.append((m.start(), dt2))
+    for m in DATE_RE.finditer(seg):
+        y = int(m.group(1)) if m.group(1) else None
+        mth, d = int(m.group(2)), int(m.group(3))
+        if not (1 <= mth <= 12 and 1 <= d <= 31):
+            continue
+        dt = _mk_date(y, mth, d, ref)
+        if dt:
+            out.append((m.start(), dt))
+    for m in KOR_DATE_RE.finditer(seg):
+        y = int(m.group(1)) if m.group(1) else None
+        mth, d = int(m.group(2)), int(m.group(3))
+        if not (1 <= mth <= 12 and 1 <= d <= 31):
+            continue
+        dt = _mk_date(y, mth, d, ref)
+        if dt:
+            out.append((m.start(), dt))
+    out.sort(key=lambda x: x[0])
+    return out
+
+
+BULLET_START = re.compile(r"^(?:[■□●○◦ㅇ※▪▫·•\-–—*]|\d{1,2}\s?[.)]\s|[가-힣][.)]\s)")
+# '12. 8.(화)' 처럼 날짜로 시작하는 줄은 번호 목록이 아니다
+DATE_LIKE_START = re.compile(r"^\d{1,2}\s?[.)]\s?\d{1,2}\s?[.)]\s?\d{0,4}")
+
+
+def logical_lines(text: str):
+    """HTML 안 인라인 태그 때문에 날짜가 줄로 쪼개진 경우를 다시 한 줄로 붙인다.
+
+    새 항목(■ ○ ㅇ ※ - • 1. 가.)이 시작되는 줄만 새 줄로 끊는다.
+    """
+    out, cur = [], []
+    for ln in re.split(r"[\n\r]+", text or ""):
+        s = collapse(ln)
+        if not s:
+            continue
+        is_bullet = bool(BULLET_START.match(s)) and not DATE_LIKE_START.match(s)
+        if is_bullet and cur:
+            out.append(" ".join(cur))
+            cur = [s]
+        else:
+            cur.append(s)
+    if cur:
+        out.append(" ".join(cur))
+    return out
+
+
+def extract_deadline(text: str, posted: date | None) -> date | None:
+    """본문을 항목 단위로 읽어 '접수기간/공고기간/모집기간/신청: … ~ 날짜' 의 끝 날짜를 마감일로 읽는다.
+
+    한 항목 안에서만 읽는다(같은 항목에 수행기간·교육기간이 뒤따로 붙은 경우를 막기 위해).
+    """
+    if not text:
+        return None
+    ref = posted or TODAY
+    lines = logical_lines(text)
+    candidates = []
+    for i, line in enumerate(lines):
+        m = PERIOD_LABEL_RE.search(line) or LABEL_COLON_RE.search(line)
+        if not m:
+            continue
+        seg = line[m.start(): m.start() + 120]
+        ds = _dates_in(seg, ref)
+        if not ds and i + 1 < len(lines) and len(seg) < 25:
+            seg = seg + " " + lines[i + 1][:120]
+            ds = _dates_in(seg, ref)
+        if not ds:
+            continue
+        deadline = ds[1][1] if len(ds) >= 2 else (ds[0][1] if re.search(r"까지", seg) else None)
+        if deadline is None:
+            continue
+        if deadline < ref - timedelta(days=60) or deadline > ref + timedelta(days=400):
+            continue
+        candidates.append(deadline)
+    if not candidates:
+        return None
+    return max(candidates)
+
+
+def parse_ymd(s: str) -> date | None:
+    s = (s or "").strip()
+    if not s:
+        return None
+    m = re.match(r"(\d{4})[.\-/]?(\d{2})[.\-/]?(\d{2})", s)
+    if m:
+        try:
+            return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        except ValueError:
+            return None
+    m = re.match(r"(\d{4})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})", s)
+    if m:
+        try:
+            return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        except ValueError:
+            return None
+    return None
+
+
+PHONE_RE = re.compile(r"(?:\(?0\d{1,2}\)?[-.\s]?)\d{3,4}[-.\s]\d{4}")
+
+
+def extract_phone(text: str) -> str | None:
+    if not text:
+        return None
+    # tel: 링크를 먼저
+    m = PHONE_RE.search(text)
+    if not m:
+        return None
+    raw = m.group(0)
+    digits = re.sub(r"\D", "", raw)
+    if len(digits) == 10:      # 063-430-2343 (10자리)
+        return f"{digits[:3]}-{digits[3:6]}-{digits[6:]}"
+    if len(digits) == 11:      # 010-1234-5678
+        return f"{digits[:3]}-{digits[3:7]}-{digits[7:]}"
+    if len(digits) == 9:       # 02-123-4567 등
+        return f"{digits[:2]}-{digits[2:5]}-{digits[5:]}"
+    return raw.strip()
+
+
+def norm_title(s: str) -> str:
+    s = re.sub(r"\[\s*(진행중|종료)\s*\]|\[\s*(기간제|공무직|임기제)\s*\]", " ", s or "")
+    s = re.sub(r"[<>〈〉\[\](){}「」『』'\"“”‘’·•,.:;!?~\-–—/\\|]", " ", s)
+    s = re.sub(r"\s+", "", s)
+    return s.lower()
+
+
+def similar(a: str, b: str) -> float:
+    return difflib.SequenceMatcher(None, norm_title(a), norm_title(b)).ratio()
+
+
+def snippet(text: str, n: int = 150) -> str:
+    t = collapse(text)
+    return t if len(t) <= n else t[: n - 1].rstrip() + "…"
+
+
+def summarize_lines(text: str, keys, max_lines: int = 4, max_len: int = 260) -> str:
+    """본문에서 채용분야·인원·근무지 같은 핵심 줄만 골라 짧게."""
+    lines = [collapse(x) for x in re.split(r"[\n\r]+|<br\s*/?>|(?<=[.다])\s{2,}", text or "")]
+    picked = []
+    prev_key = False
+    for ln in lines:
+        if not ln or len(ln) < 2:
+            continue
+        if any(k in ln for k in keys):
+            if ln not in picked:
+                picked.append(ln)
+            prev_key = True
+        elif prev_key and re.match(r"^[-·•▪◦○ㅇ]\s*", ln) and len(ln) > 3:
+            if ln not in picked:
+                picked.append(ln)
+        else:
+            prev_key = False
+        if len(picked) >= max_lines:
+            break
+    if picked:
+        out = " · ".join(picked)
+        return snippet(out, max_len)
+    return snippet(text, 140)
+
+
+# --------------------------------------------------------------------------- #
+# 1. 진안군청 채용공고 (BBS_0000054)
+# --------------------------------------------------------------------------- #
+GOV_JOBS_NEGATIVE = re.compile(
+    r"합격자|임용\s*후보자|면접\s*시험\s*시행|서류\s*전형\s*합격|필기\s*시험\s*합격|체력\s*시험\s*합격|최종\s*합격|등록\s*요령"
+)
+
+
+def collect_gov_jobs():
+    items = []
+    seen_pages = 0
+    for sp in range(1, 4):
+        url = (f"{GOV_BASE}/board/list.jinan?boardId={GOV_JOBS_BOARD}&menuCd={GOV_JOBS_MENU}"
+               f"&orderBy=REGISTER_DATE+DESC&paging=ok&startPage={sp}")
+        r = http_get(url)
+        soup = BeautifulSoup(r.text, "html.parser")
+        lis = soup.select(".bbsList ul li")
+        if not lis:
+            break
+        seen_pages += 1
+        for li in lis:
+            a = li.find("a", href=True)
+            if not a:
+                continue
+            txt = collapse(a.get_text(" ", strip=True))
+            st = re.search(r"\[\s*(진행중|종료)\s*\]", txt)
+            status_raw = st.group(1) if st else ""
+            title = collapse(a.find("strong").get_text(" ", strip=True)) if a.find("strong") else txt
+            title = re.sub(r"^\[\s*(진행중|종료)\s*\]\s*", "", title).strip()
+            sid_m = re.search(r"dataSid=(\d+)", a["href"])
+            if not sid_m:
+                continue
+            sid = sid_m.group(1)
+            em = li.find("em")
+            em_txt = collapse(em.get_text(" ", strip=True)) if em else ""
+            kind_m = re.search(r"\[\s*(기간제|공무직|임기제|청원경찰|공무원|기타)\s*\]", em_txt)
+            kind = kind_m.group(1) if kind_m else ""
+            dept_m = re.search(r"담당부서\s*:\s*(.+?)\s*\|\s*전화번호", em_txt)
+            dept = collapse(dept_m.group(1)) if dept_m else ""
+            phone = extract_phone(em_txt)
+            posted = parse_ymd((re.search(r"등록일자\s*:\s*([0-9.\-]+)", em_txt) or [None, None])[1]
+                               if re.search(r"등록일자\s*:\s*([0-9.\-]+)", em_txt) else "")
+            # 최근 60일 이내 등록이거나 진행중인 글만
+            if not (status_raw == "진행중" or (posted and posted >= TODAY - timedelta(days=60))):
+                continue
+            title = title.strip().strip("<>").strip()
+            if GOV_JOBS_NEGATIVE.search(title):
+                continue
+            view_url = (f"{GOV_BASE}/board/view.jinan?boardId={GOV_JOBS_BOARD}"
+                        f"&menuCd={GOV_JOBS_MENU}&dataSid={sid}")
+            detail_text = ""
+            detail_raw = ""
+            deadline = None
+            try:
+                rv = http_get(view_url)
+                sv = BeautifulSoup(rv.text, "html.parser")
+                ct = sv.select_one(".conText")
+                detail_raw = ct.get_text("\n", strip=True) if ct else ""
+                detail_text = collapse(detail_raw)
+                pf = sv.select_one(".conField")
+                period_txt = collapse(pf.get_text(" ", strip=True)) if pf else ""
+                ds = _dates_in(period_txt, posted or TODAY)
+                if ds:
+                    deadline = ds[-1][1]
+                if not phone and sv.select_one(".titleField"):
+                    phone = extract_phone(sv.select_one(".titleField").get_text(" ", strip=True))
+            except Exception:
+                pass
+            if deadline is None and detail_raw:
+                deadline = extract_deadline(detail_raw, posted)
+            items.append({
+                "id": f"gov-job-{sid}",
+                "type": "job",
+                "title": title,
+                "deadline_basis": "게시기간" if deadline else None,
+                "org": "진안군청",
+                "dept": dept,
+                "category": kind or "채용",
+                "summary": summarize_lines(detail_raw, ["채용분야", "담당", "근무", "인원", "업무", "직무"], 4, 220)
+                           or snippet(detail_text, 140),
+                "detail": snippet(detail_text, 900),
+                "location": "",
+                "salary": "",
+                "deadline": deadline.isoformat() if deadline else None,
+                "posted": posted.isoformat() if posted else None,
+                "phone": phone,
+                "url": view_url,
+                "source_id": "jinan_gov_jobs",
+                "source_name": "진안군청 채용공고",
+                "raw_status": status_raw,
+            })
+        if len(lis) < 10:
+            break
+    return items, f"최근 {seen_pages}페이지에서 {len(items)}건 수집"
+
+
+# --------------------------------------------------------------------------- #
+# 2. 진안군청 공지사항 (BBS_0000026) — 키워드 필터
+# --------------------------------------------------------------------------- #
+NOTICE_POSITIVE = re.compile(
+    r"채용|구인|모집|공모|입주|지원\s*사업|참여\s*팀|참여\s*사업장|신입생|교육생|수강생|위원\s*모집|강사\s*모집|"
+    r"일자리|창업\s*지원|장학생|보조사업자|공정선거지원단|참여자\s*모집"
+)
+NOTICE_NEGATIVE = re.compile(
+    r"수요\s*조사|상품권|기부|통제|휴관|휴장|플리마켓|공연\s*참가자|축제|축하\s*공연|지역환류|선발요건\s*사전\s*안내|"
+    r"로컬\s*창업|합격자|시험\s*시행|면접\s*시험|서류\s*전형|임용\s*후보자|채용\s*최종|최종\s*합격|"
+    r"크리스마스|송년|신년|설\s*명절|안전\s*점검|벌채|산불|폭염|한파|예방|점검\s*계획|단속"
+)
+NOTICE_JOB = re.compile(r"채용|구인|기간제|공무직|임기제|청원경찰|근로자|공정선거지원단|일자리\s*지원")
+
+
+def collect_gov_notice(existing_jobs):
+    items = []
+    job_titles = [it["title"] for it in existing_jobs]
+    for sp in range(1, 6):
+        url = (f"{GOV_BASE}/board/list.jinan?boardId={GOV_NOTICE_BOARD}&menuCd={GOV_NOTICE_MENU}"
+               f"&paging=ok&startPage={sp}")
+        r = http_get(url)
+        soup = BeautifulSoup(r.text, "html.parser")
+        lis = soup.select(".bbsList ul li")
+        if not lis:
+            break
+        for li in lis:
+            a = li.find("a", href=True)
+            if not a:
+                continue
+            txt = collapse(a.get_text(" ", strip=True))
+            # 목록 링크 텍스트 = 제목 + 요약. 제목은 첫 문장(요약 앞)이 아니라 링크 안 strong이 없으므로
+            # 요약이 '...' 로 잘려 있으면 앞부분이 제목. 상세 페이지에서 제목을 다시 읽는다.
+            if not NOTICE_POSITIVE.search(txt) or NOTICE_NEGATIVE.search(txt[:180]):
+                continue
+            sid_m = re.search(r"dataSid=(\d+)", a["href"])
+            if not sid_m:
+                continue
+            sid = sid_m.group(1)
+            em = li.find("em")
+            em_txt = collapse(em.get_text(" ", strip=True)) if em else ""
+            dept_m = re.search(r"담당부서\s*:\s*(.+?)\s*\|\s*전화번호", em_txt)
+            dept = collapse(dept_m.group(1)) if dept_m else ""
+            phone = extract_phone(em_txt)
+            posted_m = re.search(r"등록일자\s*:\s*([0-9.\-]+)", em_txt)
+            posted = parse_ymd(posted_m.group(1)) if posted_m else None
+            if posted and posted < TODAY - timedelta(days=60):
+                continue
+            view_url = (f"{GOV_BASE}/board/view.jinan?boardId={GOV_NOTICE_BOARD}"
+                        f"&menuCd={GOV_NOTICE_MENU}&dataSid={sid}")
+            try:
+                rv = http_get(view_url)
+                sv = BeautifulSoup(rv.text, "html.parser")
+                h4 = sv.select_one(".titleField h4")
+                title = collapse(h4.get_text(" ", strip=True)) if h4 else collapse(txt[:60])
+                ct = sv.select_one(".conText")
+                body_raw = ct.get_text("\n", strip=True) if ct else ""
+                body = collapse(body_raw)
+                if not phone and sv.select_one(".titleField"):
+                    phone = extract_phone(sv.select_one(".titleField").get_text(" ", strip=True))
+            except Exception:
+                title, body, body_raw = collapse(txt[:60]), "", ""
+            # 제외 규칙 재확인 (상세 제목 기준)
+            if NOTICE_NEGATIVE.search(title) or not NOTICE_POSITIVE.search(title + " " + collapse(txt)[:120]):
+                continue
+            # 채용공고 게시판과 중복 제거
+            if any(similar(title, jt) >= 0.72 for jt in job_titles):
+                continue
+            deadline = extract_deadline(body_raw, posted)
+            itype = "job" if NOTICE_JOB.search(title) else "support"
+            title = title.strip().strip("<>").strip()
+            items.append({
+                "id": f"gov-notice-{sid}",
+                "type": itype,
+                "title": title,
+                "deadline_basis": "접수·모집기간" if deadline else None,
+                "org": "진안군청",
+                "dept": dept,
+                "category": ("채용 공지" if itype == "job" else "모집 공지"),
+                "summary": summarize_lines(body, ["모집", "접수", "지원", "대상", "기간", "인원", "문의", "공모", "사업"], 4, 220)
+                           or snippet(body, 140),
+                "detail": snippet(body, 900),
+                "location": "",
+                "salary": "",
+                "deadline": deadline.isoformat() if deadline else None,
+                "posted": posted.isoformat() if posted else None,
+                "phone": phone,
+                "url": view_url,
+                "source_id": "jinan_gov_notice",
+                "source_name": "진안군청 공지사항",
+                "raw_status": "",
+            })
+        if len(lis) < 10:
+            break
+    return items, f"최근 5페이지(50건) 중 관련 공고 {len(items)}건"
+
+
+# --------------------------------------------------------------------------- #
+# 3. 진안군자원봉사센터 공지사항
+# --------------------------------------------------------------------------- #
+CENTER_POSITIVE = re.compile(r"채용|구인|모집|공모|자원봉사자|참가자|지원사업")
+CENTER_NEGATIVE = re.compile(r"합격자|결과\s*발표")
+
+
+def collect_center():
+    items = []
+    url = f"{CENTER_BASE}/bbs/rwdboard"
+    r = http_get(url)
+    soup = BeautifulSoup(r.text, "html.parser")
+    seen = set()
+    rows = soup.select("table tr")
+    for tr in rows:
+        a = tr.find("a", href=True)
+        if not a:
+            continue
+        href = a["href"]
+        if "read.htm" not in href and "/bbs/rwdboard/" not in href:
+            continue
+        idx_m = re.search(r"[?&]idx=(\d+)", href) or re.search(r"/bbs/rwdboard/(\d+)", href)
+        if not idx_m:
+            continue
+        idx = idx_m.group(1)
+        if idx in seen:
+            continue
+        seen.add(idx)
+        tds = tr.find_all("td")
+        if len(tds) < 4:
+            continue
+        title = collapse(a.get_text(" ", strip=True))
+        title = re.sub(r"\s*file\s*$", "", title)
+        posted = parse_ymd(collapse(tds[-2].get_text(" ", strip=True))) or parse_ymd(
+            collapse(tds[-1].get_text(" ", strip=True)))
+        if not posted:
+            for td in tds:
+                posted = parse_ymd(collapse(td.get_text(" ", strip=True)))
+                if posted:
+                    break
+        if not CENTER_POSITIVE.search(title):
+            continue
+        if CENTER_NEGATIVE.search(title):
+            continue
+        if posted and posted < TODAY - timedelta(days=240):
+            continue
+        view_url = f"{CENTER_BASE}/bbs_shop/read.htm?list_mode=board&board_code=rwdboard&idx={idx}"
+        body, phone, deadline = "", None, None
+        try:
+            rv = http_get(view_url)
+            sv = BeautifulSoup(rv.text, "html.parser")
+            h1 = sv.select_one(".scbd .detail .hgroup h1")
+            if h1:
+                title = collapse(h1.get_text(" ", strip=True))
+            cb = sv.select_one(".scbd .detail .conbody")
+            body_raw = cb.get_text("\n", strip=True) if cb else ""
+            body = collapse(body_raw)
+            phone = extract_phone(body)
+            if not phone:
+                for a2 in sv.find_all("a", href=True):
+                    if a2["href"].startswith("tel:"):
+                        phone = extract_phone(a2["href"][4:])
+                        if phone:
+                            break
+            deadline = extract_deadline(body_raw, posted)
+        except Exception:
+            pass
+        itype = "job" if re.search(r"채용|구인|기간제|직원|센터장|코디네이터", title) else "support"
+        items.append({
+            "id": f"center-{idx}",
+            "type": itype,
+            "title": title,
+            "deadline_basis": "공고·접수기간" if deadline else None,
+            "org": "(사)진안군자원봉사센터",
+            "dept": "",
+            "category": "채용" if itype == "job" else "모집·지원",
+            "summary": summarize_lines(body, ["채용", "모집", "기간", "접수", "인원", "급여", "문의"], 4, 220)
+                       or snippet(body, 140),
+            "detail": snippet(body, 900),
+            "location": "",
+            "salary": "",
+            "deadline": deadline.isoformat() if deadline else None,
+            "posted": posted.isoformat() if posted else None,
+            "phone": phone,
+            "url": f"{CENTER_BASE}/bbs/rwdboard/{idx}",
+            "source_id": "jinan_center",
+            "source_name": "진안군자원봉사센터",
+            "raw_status": "",
+        })
+        if len(items) >= 15:
+            break
+    return items, f"공지사항에서 채용·모집 글 {len(items)}건"
+
+
+# --------------------------------------------------------------------------- #
+# 4. 진안군 청년센터 월랑 — 청년정책
+# --------------------------------------------------------------------------- #
+def _youth_policy_item(cat, title, sub_text, detail_url):
+    posted = None
+    m = re.search(r"등록일\s*:\s*(\d{4}-\d{2}-\d{2})", sub_text)
+    if m:
+        posted = parse_ymd(m.group(1))
+    phone = None
+    m = re.search(r"문의\s*:\s*((?:\(?0\d{1,2}\)?[-.\s]?)\d{3,4}[-.\s]\d{4})", sub_text)
+    if m:
+        phone = extract_phone(m.group(1))
+    deadline = None
+    m = re.search(r"사업기간\s*:\s*(.+?)\s*(?:문의|$)", sub_text)
+    if m:
+        ds = _dates_in(m.group(1), posted or TODAY)
+        if ds:
+            deadline = ds[-1][1]
+    pid_m = re.search(r"/policy/(\d+)", detail_url)
+    pid = pid_m.group(1) if pid_m else ""
+    body = ""
+    body_raw = ""
+    try:
+        rv = http_get(detail_url)
+        sv = BeautifulSoup(rv.text, "html.parser")
+        pc = sv.select_one(".policy-content")
+        if pc:
+            body_raw = pc.get_text("\n", strip=True)
+            body_raw = re.sub(r"^사업개요\s*", "", body_raw)
+            body = collapse(body_raw)
+        if not phone and sv.select_one("main"):
+            phone = extract_phone(sv.select_one("main").get_text(" ", strip=True))
+    except Exception:
+        pass
+    return {
+        "id": f"youth-{pid}",
+        "type": "support",
+        "title": title,
+        "deadline_basis": "사업기간 종료" if deadline else None,
+        "org": "진안군 청년센터 월랑",
+        "dept": f"청년정책 · {cat}" if cat else "청년정책",
+        "category": cat or "청년정책",
+        "summary": summarize_lines(body_raw, ["지원대상", "지원내용", "신청방법", "사업규모", "문의처", "대상", "지원"], 4, 220)
+                   or snippet(body, 140),
+        "detail": snippet(body, 900),
+        "location": "",
+        "salary": "",
+        "deadline": deadline.isoformat() if deadline else None,
+        "posted": posted.isoformat() if posted else None,
+        "phone": phone,
+        "url": detail_url,
+        "source_id": "jinan_youth",
+        "source_name": "진안군 청년센터 월랑",
+        "raw_status": "",
+    }
+
+
+def collect_youth():
+    seen = {}
+    for page in range(0, 12):
+        url = f"{YOUTH_BASE}/program/policy?page={page}&keyword=&category="
+        r = http_get(url)
+        soup = BeautifulSoup(r.text, "html.parser")
+        cards = soup.select(".policy-item")
+        if not cards:
+            break
+        new = 0
+        for it in cards:
+            a = it.find("a", href=True)
+            if not a:
+                continue
+            href = urljoin(YOUTH_BASE, a["href"])
+            if href in seen:
+                continue
+            new += 1
+            cat_el = it.select_one(".policy-category")
+            title_el = it.select_one(".policy-title")
+            sub_el = it.select_one(".policy-sub-info")
+            seen[href] = (
+                collapse(cat_el.get_text(" ", strip=True)) if cat_el else "",
+                collapse(title_el.get_text(" ", strip=True)) if title_el else "",
+                collapse(sub_el.get_text(" ", strip=True)) if sub_el else "",
+            )
+        if new == 0:
+            break
+    items = []
+    with cf.ThreadPoolExecutor(max_workers=4) as ex:
+        futs = [ex.submit(_youth_policy_item, cat, title, sub, href) for href, (cat, title, sub) in seen.items()]
+        for f in cf.as_completed(futs):
+            try:
+                items.append(f.result())
+            except Exception:
+                traceback.print_exc()
+    items.sort(key=lambda x: x["id"])
+    return items, f"청년정책 {len(items)}건"
+
+
+# --------------------------------------------------------------------------- #
+# 5. 고용24 진안군 (region=52720)
+# --------------------------------------------------------------------------- #
+def _work24_from_api(api_key: str):
+    """공식 오픈 API(채용정보 목록). 실패하면 예외를 던져 HTML 경로로 넘어간다."""
+    import xml.etree.ElementTree as ET
+    items = []
+    start = 1
+    display = 100
+    total = None
+    while True:
+        u = ("https://www.work24.go.kr/cm/openApi/call/wk/callOpenApiSvcInfo210L01.do"
+             f"?authKey={api_key}&callTp=L&returnType=XML&startPage={start}&display={display}&region={WORK24_REGION}")
+        r = requests.get(u, headers=HEADERS, timeout=TIMEOUT)
+        r.raise_for_status()
+        root = ET.fromstring(r.content)
+        if total is None:
+            t = root.findtext(".//total") or root.findtext("total")
+            total = int(re.sub(r"\D", "", t or "0") or 0)
+        wanted = root.findall(".//wanted") or root.findall("wantedList/wanted")
+        if not wanted:
+            break
+        for w in wanted:
+            def g(tag):
+                return collapse(w.findtext(tag) or "")
+            auth_no = g("wantedAuthNo")
+            if not auth_no:
+                continue
+            close_raw = g("closeDt")
+            deadline = parse_ymd(close_raw)
+            reg = parse_ymd(g("regDt"))
+            sal = " ".join(x for x in [g("salTpNm"), g("sal")] if x).strip()
+            items.append({
+                "id": f"work24-{auth_no}",
+                "type": "job",
+                "title": g("title"),
+                "deadline_basis": "접수 마감일",
+                "org": g("company"),
+                "dept": g("indTpNm"),
+                "category": "고용24",
+                "summary": " · ".join(x for x in [sal, g("region"), g("holidayTpNm")] if x),
+                "detail": "",
+                "location": g("region") or g("basicAddr"),
+                "salary": sal,
+                "deadline": deadline.isoformat() if deadline else None,
+                "posted": reg.isoformat() if reg else None,
+                "phone": None,
+                "url": g("wantedInfoUrl") or g("wantedMobileInfoUrl") or WORK24_SEARCH_URL,
+                "source_id": "work24",
+                "source_name": "고용24 (진안군)",
+                "raw_status": "",
+            })
+        start += display
+        if total and start > total:
+            break
+        if len(wanted) < display:
+            break
+    return items
+
+
+def _work24_detail(auth_no: str) -> dict:
+    u = (f"{WORK24_BASE}/wk/a/b/1500/empDetailAuthView.do?wantedAuthNo={auth_no}"
+         "&infoTypeCd=VALIDATION&infoTypeGroup=tb_workinfoworknet")
+    out = {"phone": None, "deadline": None, "apply": "", "body": "", "salary": "", "location": "", "title": ""}
+    try:
+        r = http_get(u)
+        s = BeautifulSoup(r.text, "html.parser")
+        el = s.select_one("strong.title")
+        if el:
+            out["title"] = collapse(el.get_text(" ", strip=True))
+        t = s.get_text("\n", strip=True)
+        t = re.sub(r"[ \t]+", " ", t)
+        # 접수 마감일
+        m = re.search(r"접수\s*마감일\s*\n?\s*([0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2})", t)
+        if m:
+            out["deadline"] = parse_ymd(m.group(1))
+        # 채용 담당자 전화번호
+        m = re.search(r"전화번호\s*\n\s*((?:0\d{1,2}[-.\s]?)\d{3,4}[-.\s]\d{4})", t)
+        if m:
+            out["phone"] = extract_phone(m.group(1))
+        if not out["phone"]:
+            m = re.search(r"인증기관\s*연락처\s*\n\s*((?:0\d{1,2}[-.\s]?)\d{3,4}[-.\s]\d{4})", t)
+            if m:
+                out["phone"] = extract_phone(m.group(1))
+        # 접수 방법
+        m = re.search(r"접수\s*방법\s*\n\s*([^\n]+)", t)
+        if m:
+            out["apply"] = collapse(m.group(1))
+        # 직무내용 (모집요강)
+        m = re.search(r"모집요강\s*\n\s*직무내용\s*\n(.*?)\n(?:더보기|접기|모집\s*인원)", t, re.S)
+        if m:
+            out["body"] = collapse(m.group(1))
+        # 임금 조건
+        m = re.search(r"임금\s*조건\s*\n\s*([^\n]+)", t)
+        if m:
+            out["salary"] = collapse(m.group(1))
+        # 근무 예정지
+        m = re.search(r"근무\s*예정지\s*\n\s*([^\n]+)", t)
+        if m:
+            out["location"] = collapse(m.group(1))
+    except Exception:
+        pass
+    return out
+
+
+def _work24_from_html():
+    items = []
+    for page in range(1, 9):
+        u = f"{WORK24_BASE}/wk/a/b/1200/retriveDtlEmpSrchList.do?region={WORK24_REGION}&webIsOut=region&pageIndex={page}"
+        r = http_get(u)
+        soup = BeautifulSoup(r.text, "html.parser")
+        table = soup.select_one("table.type_pd24")
+        if not table:
+            break
+        rows = table.select("tbody tr")
+        found = 0
+        for tr in rows:
+            tds = tr.find_all("td", recursive=False)
+            if len(tds) < 3:
+                continue
+            link = tds[0].find("a", href=True, attrs={"data-emp-detail": True}) or tds[0].find(
+                "a", href=lambda h: h and "empDetailAuthView" in h)
+            if not link:
+                continue
+            found += 1
+            title = collapse(link.get_text(" ", strip=True))
+            href = urljoin(WORK24_BASE, link["href"])
+            auth_m = re.search(r"wantedAuthNo=([^&]+)", href)
+            auth_no = auth_m.group(1) if auth_m else f"p{page}-{found}"
+            cp = tds[0].select_one("a.cp_name")
+            company = collapse(cp.get_text(" ", strip=True)) if cp else ""
+            if not company:
+                chk = tds[0].find("input", attrs={"type": "checkbox"})
+                if chk and chk.get("value") and chk["value"].count("|") >= 3:
+                    company = chk["value"].split("|")[2]
+            info = collapse(tds[1].get_text(" ", strip=True))
+            dt = collapse(tds[2].get_text(" ", strip=True))
+            dm = re.search(r"마감일\s*:\s*([0-9]{4}-[0-9]{2}-[0-9]{2})", dt)
+            deadline = parse_ymd(dm.group(1)) if dm else None
+            rm = re.search(r"등록일\s*:\s*([0-9]{4}-[0-9]{2}-[0-9]{2})", dt)
+            reg = parse_ymd(rm.group(1)) if rm else None
+            # info: "월급 250 만원 ~ 350 만원 상여별도 120% 경력무관 학력무관 주5일 주 40시간 근로 09:00 ~ 18:00 전북... 진안군 백운면"
+            loc_m = re.search(r"(전북특별자치도\s*진안군.*|전라북도\s*진안군.*|전북\s*진안군.*)$", info)
+            location = collapse(loc_m.group(1)) if loc_m else ""
+            sal_m = re.search(r"^(연봉|월급|일급|시급)\s*[0-9,.]+\s*[^\s]*(\s*~\s*[0-9,.]+\s*[^\s]*)?", info)
+            salary = collapse(sal_m.group(0)) if sal_m else ""
+            rest = info
+            if loc_m:
+                rest = rest.replace(loc_m.group(0), "").strip()
+            if sal_m:
+                rest = rest.replace(sal_m.group(0), "").strip()
+            items.append({
+                "id": f"work24-{auth_no}",
+                "type": "job",
+                "title": title,
+                "deadline_basis": "접수 마감일",
+                "org": company or "고용24",
+                "dept": "",
+                "category": "고용24",
+                "summary": snippet(rest, 160),
+                "detail": "",
+                "location": location,
+                "salary": salary,
+                "deadline": deadline.isoformat() if deadline else None,
+                "posted": reg.isoformat() if reg else None,
+                "phone": None,
+                "url": href,
+                "source_id": "work24",
+                "source_name": "고용24 (진안군)",
+                "raw_status": "",
+                "_auth": auth_no,
+                "_info_rest": rest,
+            })
+        if found == 0:
+            break
+        if len(rows) < 10:
+            break
+    # 상세 페이지에서 전화번호·접수방법·직무내용 보강 (동시 4개)
+    def enrich(it):
+        d = _work24_detail(it["_auth"])
+        if d["title"]:
+            it["title"] = d["title"]
+        if d["phone"]:
+            it["phone"] = d["phone"]
+        if d["deadline"] and not it["deadline"]:
+            it["deadline"] = d["deadline"].isoformat()
+        if d["salary"]:
+            it["salary"] = d["salary"]
+        if d["location"]:
+            it["location"] = d["location"]
+        body = d["body"]
+        if body:
+            it["detail"] = snippet(body, 900)
+            summary = summarize_lines(body, ["기간", "접수", "근무", "업무", "직무", "자격", "인원", "문의"], 4, 220)
+            if not summary and it["_info_rest"]:
+                summary = snippet(it["_info_rest"], 160)
+            it["summary"] = summary
+        else:
+            parts = [x for x in [it["salary"], it["location"], it["_info_rest"]] if x]
+            if parts:
+                it["summary"] = snippet(" · ".join(parts), 170)
+        if d["apply"]:
+            it["detail"] = snippet((it["detail"] + " · 접수방법: " + d["apply"]).strip(" ·"), 900)
+        return it
+
+    with cf.ThreadPoolExecutor(max_workers=4) as ex:
+        items = list(ex.map(enrich, items))
+    for it in items:
+        it.pop("_auth", None)
+        it.pop("_info_rest", None)
+    return items
+
+
+def collect_work24():
+    api_key = (os.environ.get("WORK24_API_KEY") or "").strip()
+    if api_key:
+        try:
+            items = _work24_from_api(api_key)
+            if items:
+                return items, f"고용24 공식 오픈 API로 진안군 {len(items)}건 수집", "api"
+            # 키는 있으나 0건이면 아래 공개 목록으로
+        except Exception as e:
+            print("[work24] open API 실패 → 공개 목록으로 전환:", e, file=sys.stderr)
+    try:
+        items = _work24_from_html()
+        if items:
+            note = "공개 목록 페이지에서 진안군 공고 수집"
+            if api_key:
+                note += " (오픈 API 응답이 없어 공개 목록 사용)"
+            return items, f"{note} · {len(items)}건", "html"
+    except Exception as e:
+        print("[work24] 공개 목록 파싱 실패:", e, file=sys.stderr)
+    return None, "", None
+
+
+# --------------------------------------------------------------------------- #
+# 합치기 · 중복 제거 · 저장
+# --------------------------------------------------------------------------- #
+def dedupe(items):
+    """같은 공고가 여러 기관에 올라온 경우 우선순위 기관만 남긴다."""
+    prio = {"jinan_gov_jobs": 0, "jinan_gov_notice": 1, "work24": 2, "jinan_center": 3, "jinan_youth": 4}
+    ordered = sorted(items, key=lambda x: prio.get(x["source_id"], 9))
+    kept = []
+    for it in ordered:
+        dup = False
+        for k in kept:
+            if k["type"] != it["type"] or k["source_id"] == it["source_id"]:
+                continue
+            nt, nk = norm_title(it["title"]), norm_title(k["title"])
+            if not nt or not nk:
+                continue
+            # 완전히 같은 제목이거나, 길이 차이가 크지 않으면서 닮았으면 같은 공고
+            r = difflib.SequenceMatcher(None, nt, nk).ratio()
+            if r >= 0.82 or (r >= 0.7 and (nt in nk or nk in nt)) or (
+                    r >= 0.72 and it.get("deadline") and it.get("deadline") == k.get("deadline")):
+                # 같은 기관이거나 같은 마감일/제목일 때만 (다른 회사 동일 제목 방지)
+                dup = True
+                break
+        if not dup:
+            kept.append(it)
+    return kept
+
+
+def finalize(items):
+    out = []
+    for it in items:
+        d = it.get("deadline")
+        dt = parse_ymd(d) if d else None
+        posted = parse_ymd(it.get("posted")) if it.get("posted") else None
+        if dt:
+            state = "open" if dt >= TODAY else "closed"
+            it["dday"] = (dt - TODAY).days
+            it["needs_check"] = False
+            it.setdefault("deadline_basis", "마감일")
+        else:
+            state = "unknown"
+            it["dday"] = None
+            it["needs_check"] = True
+            it.setdefault("deadline_basis", None)
+            it["always"] = bool(re.search(r"연중|상시|수시\s*모집|계속\s*모집", (it.get("detail") or "") + " " + (it.get("summary") or "")))
+        it["state"] = state
+        it["deadline"] = dt.isoformat() if dt else None
+        it["posted"] = posted.isoformat() if posted else None
+        out.append(it)
+    # 정렬: 진행 중(마감일 있는 것 D-day 오름차순) → 마감일 불명(등록일 최신순) → 마감(최근 마감순)
+    def key(it):
+        posted_ord = parse_ymd(it["posted"]).toordinal() if it.get("posted") else 0
+        if it["state"] == "open":
+            return (0, it["dday"], 0, it["title"])
+        if it["state"] == "unknown":
+            return (1, 0, -posted_ord, it["title"])
+        return (2, -(it["dday"] or 0), 0, it["title"])
+    out.sort(key=key)
+    return out
+
+
+def main():
+    items = []
+    sources = []
+    total_failed = 0
+
+    def src_meta(sid):
+        return next(s for s in SOURCE_META if s["id"] == sid)
+
+    # 1. 군청 채용공고
+    try:
+        its, note = collect_gov_jobs()
+        items.extend(its)
+        sources.append({**src_meta("jinan_gov_jobs"), "status": "ok", "count": len(its),
+                        "message": note, "error": None})
+    except Exception as e:
+        total_failed += 1
+        sources.append({**src_meta("jinan_gov_jobs"), "status": "error", "count": 0,
+                        "message": "접속/파싱 오류", "error": str(e)[:200]})
+        traceback.print_exc()
+
+    # 2. 군청 공지사항
+    try:
+        its, note = collect_gov_notice([it for it in items if it["source_id"] == "jinan_gov_jobs"])
+        items.extend(its)
+        sources.append({**src_meta("jinan_gov_notice"), "status": "ok", "count": len(its),
+                        "message": note, "error": None})
+    except Exception as e:
+        total_failed += 1
+        sources.append({**src_meta("jinan_gov_notice"), "status": "error", "count": 0,
+                        "message": "접속/파싱 오류", "error": str(e)[:200]})
+        traceback.print_exc()
+
+    # 3. 자원봉사센터
+    try:
+        its, note = collect_center()
+        items.extend(its)
+        sources.append({**src_meta("jinan_center"), "status": "ok", "count": len(its),
+                        "message": note, "error": None})
+    except Exception as e:
+        total_failed += 1
+        sources.append({**src_meta("jinan_center"), "status": "error", "count": 0,
+                        "message": "접속/파싱 오류", "error": str(e)[:200]})
+        traceback.print_exc()
+
+    # 4. 청년센터 월랑
+    try:
+        its, note = collect_youth()
+        items.extend(its)
+        sources.append({**src_meta("jinan_youth"), "status": "ok", "count": len(its),
+                        "message": note, "error": None})
+    except Exception as e:
+        total_failed += 1
+        sources.append({**src_meta("jinan_youth"), "status": "error", "count": 0,
+                        "message": "접속/파싱 오류", "error": str(e)[:200]})
+        traceback.print_exc()
+
+    # 5. 고용24
+    try:
+        its, note, method = collect_work24()
+        if its:
+            items.extend(its)
+            s = {**src_meta("work24"), "status": "ok", "count": len(its), "message": note,
+                 "error": None, "method": method}
+            sources.append(s)
+        else:
+            sources.append({
+                **src_meta("work24"),
+                "status": "api_key_needed",
+                "count": 0,
+                "message": "고용24 무료 오픈 API 키 연결 대기 — 아래 바로가기에서 진안군 전체 공고 확인 가능",
+                "error": None,
+            })
+    except Exception as e:
+        sources.append({**src_meta("work24"), "status": "api_key_needed", "count": 0,
+                        "message": "고용24 무료 오픈 API 키 연결 대기 — 아래 바로가기에서 진안군 전체 공고 확인 가능",
+                        "error": str(e)[:200]})
+        traceback.print_exc()
+
+    items = dedupe(items)
+    items = finalize(items)
+
+    # 기관별 실제 반영 건수로 갱신
+    for s in sources:
+        if s["status"] == "ok":
+            s["count"] = sum(1 for it in items if it["source_id"] == s["id"])
+            s["active"] = sum(1 for it in items if it["source_id"] == s["id"] and it["state"] == "open")
+            s["closed"] = sum(1 for it in items if it["source_id"] == s["id"] and it["state"] == "closed")
+            s["unknown"] = sum(1 for it in items if it["source_id"] == s["id"] and it["state"] == "unknown")
+            if s["active"]:
+                s["message"] = f"진행 중 {s['active']}건" + (
+                    f" · 마감 {s['closed']}건" if s["closed"] else "") + (
+                    f" · 마감일 미표기 {s['unknown']}건" if s["unknown"] else "")
+            else:
+                s["message"] = f"수집 {s['count']}건 (지금 진행 중인 공고 없음)" + (
+                    f" · 마감 {s['closed']}건" if s["closed"] else "")
+        s["checked_at"] = NOW.strftime("%Y-%m-%d %H:%M")
+
+    stamp = NOW.strftime("%Y-%m-%d %H:%M")
+    payload = {
+        "generated_at": NOW.isoformat(timespec="seconds"),
+        "generated_label": stamp + " KST",
+        "today": TODAY.isoformat(),
+        "total": len(items),
+        "active": sum(1 for it in items if it["state"] == "open"),
+        "jobs_active": sum(1 for it in items if it["state"] == "open" and it["type"] == "job"),
+        "support_active": sum(1 for it in items if it["state"] == "open" and it["type"] == "support"),
+        "work24_search_url": WORK24_SEARCH_URL,
+        "items": items,
+    }
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    ITEMS_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    src_payload = {
+        "generated_at": NOW.isoformat(timespec="seconds"),
+        "generated_label": stamp + " KST",
+        "work24_search_url": WORK24_SEARCH_URL,
+        "sources": sources,
+        "total": len(items),
+        "ok_count": sum(1 for s in sources if s["status"] == "ok"),
+        "error_count": sum(1 for s in sources if s["status"] == "error"),
+    }
+    SOURCES_PATH.write_text(json.dumps(src_payload, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    print(f"[jinan-apply] {stamp} KST · 총 {len(items)}건 (진행 중 {payload['active']})")
+    for s in sources:
+        mark = {"ok": "OK ", "error": "ERR", "api_key_needed": "KEY"}.get(s["status"], "?")
+        print(f"  {mark} {s['name']}: {s['count']}건 — {s['message']}")
+
+    if len(items) == 0 or total_failed >= 4:
+        print("[jinan-apply] 수집 실패: 0건이거나 대부분 기관 오류 → exit 1", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

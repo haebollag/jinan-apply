@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>진안 구인·지원</title>
+<meta name="description" content="진안 곳곳의 구인공고와 지원사업 모집을 한 화면에 모아 D-day 마감순으로 보여 주는 진안 구인·지원(apply.jin-an.kr)">
+<meta name="theme-color" content="#F7F8FA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101216" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="진안 구인·지원">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#F7F8FA; --bg-soft:#F1F3F6; --surface:#FFFFFF; --surface-2:#F4F6F8; --surface-3:#EEF1F5;
+  --ink:#191F28; --muted:#6B7684; --line:#E9ECF0; --line-2:#D5DAE1;
+  --job:#2563EB; --job-bg:#EFF6FF; --job-ink:#1D4ED8;
+  --sup:#16A34A; --sup-bg:#ECFDF3; --sup-ink:#15803D;
+  --urgent:#EF4444; --urgent-bg:#FEF2F2;
+  --warn:#B45309; --warn-bg:#FFF7E6; --ok:#16A34A; --ok-bg:#ECFDF3; --err:#DC2626; --err-bg:#FEF2F2;
+  --chip:#EEF1F5;
+  --card-shadow:0 1px 2px rgba(16,24,40,.04), 0 6px 20px rgba(16,24,40,.04);
+  --shadow:0 10px 28px rgba(16,24,40,.12);
+  --focus:rgba(37,99,235,.35);
+  --track:#EEF1F5; --seg-on:#FFFFFF; --seg-shadow:0 1px 3px rgba(16,24,40,.12);
+  --tab-on:#191F28; --tab-on-ink:#FFFFFF;
+  --logo-bg:#2563EB; --logo-ink:#FFFFFF;
+  --dim:rgba(16,24,40,.44);
+  --toast-bg:#191F28; --toast-ink:#FFFFFF;
+  --skeleton:#EDF0F4;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    color-scheme:dark;
+    --bg:#101216; --bg-soft:#15181D; --surface:#191C22; --surface-2:#1F232A; --surface-3:#242933;
+    --ink:#F2F4F7; --muted:#9AA1AC; --line:#272B33; --line-2:#3A414D;
+    --job:#5B96FF; --job-bg:#152036; --job-ink:#8AB4FF;
+    --sup:#4ADE80; --sup-bg:#14261B; --sup-ink:#6EE79A;
+    --urgent:#F87171; --urgent-bg:#2E1818;
+    --warn:#FBBF5C; --warn-bg:#2E2413; --ok:#4ADE80; --ok-bg:#14261B; --err:#F87171; --err-bg:#2E1818;
+    --chip:#242933;
+    --card-shadow:0 1px 2px rgba(0,0,0,.35), 0 8px 24px rgba(0,0,0,.28);
+    --shadow:0 12px 32px rgba(0,0,0,.55);
+    --focus:rgba(96,165,250,.5);
+    --track:#1F242C; --seg-on:#2E343F; --seg-shadow:0 1px 2px rgba(0,0,0,.4);
+    --tab-on:#F2F4F7; --tab-on-ink:#101216;
+    --logo-bg:#2563EB; --logo-ink:#FFFFFF;
+    --dim:rgba(0,0,0,.56);
+    --toast-bg:#F2F4F7; --toast-ink:#101216;
+    --skeleton:#22262E;
+  }
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  min-height:100vh; min-height:100dvh;
+  background:var(--bg);
+  color:var(--ink);
+  font-family:"Pretendard","Pretendard Variable",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;
+  font-size:16px; line-height:1.45; -webkit-tap-highlight-color:transparent;
+  word-break:keep-all;
+  -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;
+}
+body.locked{overflow:hidden}
+button{font-family:inherit; color:inherit}
+a{color:inherit}
+.wrap{max-width:1080px; margin:0 auto; padding:14px 14px calc(30px + env(safe-area-inset-bottom))}
+@media (min-width:720px){ .wrap{padding:18px 22px 44px} }
+
+/* ── 헤더 ─────────────────────────── */
+.hero{display:flex; align-items:center; gap:10px; margin:0 2px 8px}
+.logo{width:36px; height:36px; border-radius:11px; flex:none; display:grid; place-items:center; background:var(--logo-bg); color:var(--logo-ink);
+  box-shadow:0 2px 8px rgba(37,99,235,.28)}
+.logo svg{display:block; width:20px; height:20px}
+.hero-text{min-width:0}
+.hero h1{margin:0; font-size:20px; font-weight:800; letter-spacing:-.03em; line-height:1.18}
+.hero .sub{margin:1px 0 0; font-size:11.5px; font-weight:500; color:var(--muted); letter-spacing:-.01em; line-height:1.3}
+.today-chip{margin-left:auto; flex:none; border:1px solid var(--line); background:var(--surface); color:var(--muted);
+  border-radius:999px; padding:0 11px; min-height:28px; display:inline-flex; align-items:center; font-size:11.5px; font-weight:700; letter-spacing:-.01em}
+@media (min-width:720px){
+  .hero{gap:12px}
+  .logo{width:40px; height:40px; border-radius:12px}
+  .logo svg{width:22px; height:22px}
+  .hero h1{font-size:23px}
+  .hero .sub{font-size:12.5px}
+}
+
+/* ── 요약 배지 줄 (시그니처) ─────────────────────────── */
+.summary{display:flex; align-items:center; gap:8px; margin:0 2px 10px; flex-wrap:wrap}
+.sum-item{display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--muted);
+  background:var(--surface); border:1px solid var(--line); border-radius:999px; padding:4px 11px 4px 9px; line-height:1.2}
+.sum-item b{font-weight:800; color:var(--ink); font-size:13px; letter-spacing:-.01em}
+.sum-item .dot{width:7px; height:7px; border-radius:50%; flex:none}
+.sum-item .dot.blue{background:var(--job)}
+.sum-item .dot.coral{background:var(--urgent)}
+.sum-item.is-urgent{border-color:color-mix(in srgb, var(--urgent) 26%, var(--line)); background:var(--urgent-bg)}
+.sum-item.is-urgent b{color:var(--urgent)}
+.sum-item.is-urgent .dot.coral{box-shadow:0 0 0 3px color-mix(in srgb, var(--urgent) 18%, transparent)}
+
+/* ── 분류 세그먼트 탭 ─────────────────────────── */
+.tabs-bar{position:sticky; top:0; z-index:30; margin:0 -14px; padding:6px 14px 8px;
+  background:color-mix(in srgb, var(--bg) 88%, transparent); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px);
+  border-bottom:1px solid transparent; transition:border-color .2s ease}
+.tabs-bar.is-stuck{border-bottom-color:var(--line)}
+@media (min-width:720px){ .tabs-bar{margin:0 -22px; padding:6px 22px 8px} }
+.tabs{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px; max-width:1036px; margin:0 auto;
+  background:var(--track); border-radius:14px; padding:3px}
+.tab{appearance:none; border:0; background:transparent; color:var(--muted); border-radius:11px; padding:0 4px;
+  font-size:13px; font-weight:600; letter-spacing:-.03em; cursor:pointer;
+  display:flex; align-items:center; justify-content:center; gap:5px; min-height:36px; white-space:nowrap;
+  transition:background .16s ease, color .16s ease, box-shadow .16s ease}
+.tab .dot{width:6px; height:6px; border-radius:50%; flex:none}
+.tab .dot.job{background:var(--job)} .tab .dot.sup{background:var(--sup)}
+.tab .cnt{font-size:11px; font-weight:700; opacity:.62; letter-spacing:0}
+.tab:hover{color:var(--ink)}
+.tab[aria-selected="true"]{background:var(--tab-on); color:var(--tab-on-ink); font-weight:700; box-shadow:0 1px 3px rgba(16,24,40,.16)}
+.tab[aria-selected="true"]:hover{color:var(--tab-on-ink)}
+.tab[aria-selected="true"] .dot{box-shadow:0 0 0 2px color-mix(in srgb, var(--tab-on-ink) 22%, transparent)}
+.tab[aria-selected="true"] .dot.job{background:#7BA7FF} .tab[aria-selected="true"] .dot.sup{background:#5FE39A}
+.tab:focus-visible{outline:none; box-shadow:0 0 0 3px var(--focus)}
+@media (min-width:720px){
+  .tabs{border-radius:16px; padding:4px}
+  .tab{font-size:14px; min-height:38px; border-radius:12px}
+}
+
+/* ── 필터 줄 ─────────────────────────── */
+.toolbar{display:flex; align-items:center; justify-content:space-between; gap:8px; margin:10px 2px 10px}
+.filter{display:inline-flex; gap:6px}
+.fchip{appearance:none; border:1px solid var(--line); background:var(--surface); color:var(--muted);
+  font-size:12.5px; font-weight:600; letter-spacing:-.01em; padding:0 12px; min-height:31px; border-radius:999px; cursor:pointer;
+  transition:background .15s ease, color .15s ease, border-color .15s ease}
+.fchip:hover{color:var(--ink); border-color:var(--line-2)}
+.fchip[aria-pressed="true"]{background:var(--ink); color:var(--bg); border-color:var(--ink); font-weight:700}
+.fchip:focus-visible{outline:none; box-shadow:0 0 0 3px var(--focus)}
+.sort-note{display:inline-flex; align-items:center; gap:4px; font-size:11.5px; font-weight:600; color:var(--muted); letter-spacing:-.01em; white-space:nowrap}
+.sort-note svg{width:12px; height:12px}
+
+/* ── 공고 카드 (마감 보드) ─────────────────────────── */
+.list{display:grid; grid-template-columns:minmax(0,1fr); gap:9px}
+@media (min-width:720px){ .list{grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-content:start} }
+.card{position:relative; display:block; width:100%; text-align:left; background:var(--surface); border:1px solid var(--line);
+  border-radius:16px; padding:13px 14px 12px; box-shadow:var(--card-shadow); cursor:pointer;
+  transition:border-color .15s ease, transform .12s ease, box-shadow .15s ease}
+.card:hover{border-color:var(--line-2)}
+.card:active{transform:scale(.995)}
+.card:focus-visible{outline:none; box-shadow:0 0 0 3px var(--focus), var(--card-shadow)}
+.card-top{display:flex; align-items:center; gap:6px; margin-bottom:7px}
+.badge{display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:700; letter-spacing:-.01em;
+  padding:3px 8px; border-radius:999px; line-height:1.25; white-space:nowrap}
+.badge i{width:6px; height:6px; border-radius:50%; background:currentColor; flex:none}
+.badge.job{color:var(--job); background:var(--job-bg)}
+.badge.support{color:var(--sup-ink); background:var(--sup-bg)}
+.badge.check{color:var(--warn); background:var(--warn-bg)}
+.chip{display:inline-flex; align-items:center; font-size:11px; font-weight:600; color:var(--muted); background:var(--chip);
+  padding:3px 8px; border-radius:999px; line-height:1.25; max-width:150px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.dday{flex:none; margin-left:auto; font-size:12.5px; font-weight:800; letter-spacing:-.01em; line-height:1;
+  padding:6px 10px; border-radius:999px; white-space:nowrap; background:var(--job-bg); color:var(--job-ink);
+  border:1px solid color-mix(in srgb, var(--job) 18%, transparent)}
+.card[data-type="support"] .dday:not(.urgent):not(.closed):not(.always):not(.unknown){background:var(--sup-bg); color:var(--sup-ink); border-color:color-mix(in srgb, var(--sup) 20%, transparent)}
+.dday.urgent{background:var(--urgent); color:#FFFFFF; border-color:var(--urgent); box-shadow:0 2px 8px color-mix(in srgb, var(--urgent) 32%, transparent)}
+.dday.closed{background:var(--surface-2); color:var(--muted); border-color:var(--line); font-weight:700}
+.dday.always{background:var(--sup-bg); color:var(--sup-ink); border-color:color-mix(in srgb, var(--sup) 22%, transparent)}
+.dday.unknown{background:var(--surface-2); color:var(--muted); border-color:var(--line); font-weight:700; font-size:11.5px}
+.card-title{margin:0; font-size:16px; font-weight:750; letter-spacing:-.025em; line-height:1.36; color:var(--ink);
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
+.card-org{margin:4px 0 0; font-size:12.5px; font-weight:500; color:var(--muted); letter-spacing:-.01em;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.card-chips{display:flex; align-items:center; gap:5px; margin-top:8px; flex-wrap:wrap}
+.card-foot{display:flex; align-items:center; gap:8px; margin-top:10px; padding-top:9px; border-top:1px dashed var(--line);
+  font-size:12px; color:var(--muted); letter-spacing:-.01em}
+.card-foot .dl{display:inline-flex; align-items:center; gap:4px; font-weight:600}
+.card-foot .dl b{color:var(--ink); font-weight:750}
+.card-foot .dl.urgent b{color:var(--urgent)}
+.card-foot .dl svg{width:13px; height:13px; flex:none; opacity:.8}
+.card-foot .posted{margin-left:auto; font-size:11.5px; white-space:nowrap}
+.card.is-closed{opacity:.56; box-shadow:none}
+.card.is-closed:hover{opacity:.8}
+.card.is-unknown .card-title{color:var(--ink)}
+.list-divider{display:flex; align-items:center; gap:8px; margin:8px 2px 0; grid-column:1 / -1;
+  font-size:12px; font-weight:700; color:var(--muted); letter-spacing:-.01em}
+.list-divider::after{content:""; flex:1; height:1px; background:var(--line)}
+.empty{margin:22px 0; text-align:center; color:var(--muted); font-size:13.5px; padding:28px 16px; background:var(--surface);
+  border:1px dashed var(--line-2); border-radius:16px}
+.skel{height:132px; border-radius:16px; background:var(--skeleton); animation:pulse 1.3s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.65} 50%{opacity:1}}
+@media (prefers-reduced-motion: reduce){ .skel{animation:none} .card,.fchip,.tab{transition:none} }
+
+/* ── 하단 신뢰도 섹션 ─────────────────────────── */
+.trust{margin-top:26px; padding:16px 14px 14px; background:var(--surface); border:1px solid var(--line); border-radius:18px; box-shadow:var(--card-shadow)}
+.trust-head{display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:8px}
+.trust h2{margin:0; font-size:14.5px; font-weight:800; letter-spacing:-.02em}
+.stamp{font-size:11.5px; color:var(--muted); font-weight:500}
+.src-list{list-style:none; margin:0; padding:0}
+.src{display:flex; align-items:center; gap:8px; padding:9px 0; border-top:1px solid var(--line); font-size:12.5px; flex-wrap:wrap}
+.src:first-child{border-top:0}
+.src-name{display:inline-flex; align-items:center; gap:3px; font-weight:700; letter-spacing:-.01em; text-decoration:none; color:var(--ink)}
+.src-name:hover{text-decoration:underline}
+.src-name span{font-size:11px; color:var(--muted)}
+.src-status{margin-left:auto; font-weight:700; font-size:11.5px; padding:2px 8px; border-radius:999px; white-space:nowrap}
+.src-status.ok{color:var(--ok); background:var(--ok-bg)}
+.src-status.error{color:var(--err); background:var(--err-bg)}
+.src-status.api_key_needed{color:var(--warn); background:var(--warn-bg)}
+.src-msg{flex-basis:100%; color:var(--muted); font-size:11.5px; margin-top:-3px}
+.work24-btn{display:flex; align-items:center; justify-content:center; gap:6px; margin-top:12px; min-height:44px; padding:0 14px;
+  border-radius:12px; background:var(--job); color:#fff; font-size:13.5px; font-weight:750; letter-spacing:-.01em; text-decoration:none;
+  box-shadow:0 2px 10px rgba(37,99,235,.25)}
+.work24-btn:hover{filter:brightness(1.04)}
+.work24-btn:focus-visible{outline:none; box-shadow:0 0 0 3px var(--focus)}
+.trust-note{margin:10px 0 0; font-size:11.5px; color:var(--muted); line-height:1.5}
+
+/* ── 상세 바텀시트 / 모달 ─────────────────────────── */
+.backdrop{position:fixed; inset:0; z-index:60; background:rgba(16,24,40,.44); opacity:0; transition:opacity .18s ease}
+.backdrop.is-open{opacity:1}
+@media (prefers-color-scheme: dark){ .backdrop{background:rgba(0,0,0,.6)} }
+.sheet{position:fixed; z-index:70; left:0; right:0; bottom:0; max-height:88vh; max-height:88dvh; overflow:hidden;
+  background:var(--surface); border-radius:22px 22px 0 0; box-shadow:var(--shadow);
+  display:flex; flex-direction:column; transform:translateY(104%); transition:transform .24s cubic-bezier(.2,.8,.2,1)}
+.sheet[hidden],.backdrop[hidden]{display:none}
+.sheet.is-open{transform:translateY(0)}
+@media (min-width:720px){
+  .sheet{left:50%; right:auto; top:50%; bottom:auto; width:min(520px, calc(100vw - 48px)); max-height:84vh;
+    border-radius:22px; transform:translate(-50%, -46%) scale(.98); opacity:0; transition:transform .18s ease, opacity .18s ease}
+  .sheet.is-open{transform:translate(-50%, -50%) scale(1); opacity:1}
+}
+.sheet-handle{width:40px; height:4px; border-radius:999px; background:var(--line-2); margin:9px auto 2px; flex:none}
+@media (min-width:720px){ .sheet-handle{display:none} }
+.sheet-close{position:absolute; top:12px; right:12px; z-index:2; width:32px; height:32px; border-radius:50%; border:1px solid var(--line);
+  background:var(--surface); color:var(--muted); font-size:14px; cursor:pointer; display:grid; place-items:center}
+.sheet-close:hover{background:var(--surface-2); color:var(--ink)}
+.sheet-close:focus-visible{outline:none; box-shadow:0 0 0 3px var(--focus)}
+.sheet-body{overflow-y:auto; -webkit-overflow-scrolling:touch; min-height:0; padding:12px 18px calc(20px + env(safe-area-inset-bottom))}
+@media (min-width:720px){ .sheet-body{padding:24px 22px 22px} }
+.sh-badges{display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:0 30px 10px 0}
+.sh-title{margin:0; font-size:19px; font-weight:800; letter-spacing:-.03em; line-height:1.34}
+@media (min-width:720px){ .sh-title{font-size:20px} }
+.sh-org{margin:6px 0 0; font-size:13px; color:var(--muted); font-weight:500}
+.sh-meta{margin:14px 0 0; padding:0; border-top:1px solid var(--line)}
+.sh-meta > div{display:flex; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); font-size:13px; align-items:flex-start}
+.sh-meta dt{flex:none; width:64px; color:var(--muted); font-weight:600; letter-spacing:-.01em}
+.sh-meta dd{margin:0; min-width:0; flex:1; color:var(--ink); font-weight:600; letter-spacing:-.01em}
+.sh-meta dd small{display:block; margin-top:2px; font-size:11.5px; font-weight:500; color:var(--muted)}
+.sh-meta dd a{color:var(--job); text-decoration:none; font-weight:750}
+.sh-meta dd a:hover{text-decoration:underline}
+.sh-dday{display:inline-flex; align-items:center; font-size:11.5px; font-weight:800; padding:3px 8px; border-radius:999px; margin-left:2px;
+  background:var(--job-bg); color:var(--job-ink); vertical-align:middle}
+.sh-dday.urgent{background:var(--urgent); color:#fff}
+.sh-dday.closed{background:var(--surface-2); color:var(--muted)}
+.sh-section{margin-top:14px}
+.sh-section h3{margin:0 0 5px; font-size:12.5px; font-weight:800; color:var(--muted); letter-spacing:-.01em}
+.sh-detail{margin:0; font-size:13.5px; line-height:1.62; color:var(--ink); white-space:pre-line; word-break:keep-all}
+.sh-actions{display:flex; gap:8px; margin-top:18px}
+.btn{appearance:none; display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:46px; padding:0 16px;
+  border-radius:13px; font-size:14px; font-weight:750; letter-spacing:-.01em; text-decoration:none; cursor:pointer; border:1px solid transparent; flex:1}
+.btn.primary{background:var(--job); color:#fff; box-shadow:0 2px 10px rgba(37,99,235,.25)}
+.btn.primary.support{background:var(--sup); box-shadow:0 2px 10px rgba(22,163,74,.22)}
+.btn.primary:hover{filter:brightness(1.04)}
+.btn.ghost{flex:none; background:var(--surface); border-color:var(--line-2); color:var(--ink)}
+.btn.ghost:hover{background:var(--surface-2)}
+.btn:focus-visible{outline:none; box-shadow:0 0 0 3px var(--focus)}
+.sh-src{margin:12px 0 0; font-size:11.5px; color:var(--muted)}
+
+/* ── 홈 화면에 추가 (설치) 슬림 배너 ─────────────────────────── */
+body.has-install-bar .wrap{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+.install-bar{position:fixed; left:50%; bottom:calc(14px + env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:50;
+  width:min(540px, calc(100vw - 24px)); display:flex; align-items:center; gap:10px; padding:10px 10px 10px 12px;
+  background:var(--surface); border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow)}
+.install-bar[hidden]{display:none}
+.install-ico{width:30px; height:30px; border-radius:8px; flex:none; box-shadow:0 1px 4px rgba(37,99,235,.25)}
+.install-text{min-width:0; flex:1; line-height:1.25}
+.install-text b{display:block; font-size:13px; font-weight:800; letter-spacing:-.02em; color:var(--ink)}
+.install-text small{display:block; font-size:11px; font-weight:500; color:var(--muted); letter-spacing:-.01em; margin-top:1px}
+.install-go{appearance:none; flex:none; border:0; background:var(--job); color:#fff; font-size:12.5px; font-weight:750; letter-spacing:-.01em;
+  min-height:34px; padding:0 13px; border-radius:999px; cursor:pointer; white-space:nowrap; box-shadow:0 2px 8px rgba(37,99,235,.25)}
+.install-go:hover{filter:brightness(1.05)}
+.install-go:focus-visible{outline:none; box-shadow:0 0 0 3px var(--focus)}
+.install-x{appearance:none; flex:none; width:28px; height:28px; border-radius:50%; border:0; background:transparent; color:var(--muted); font-size:12px; cursor:pointer; display:grid; place-items:center}
+.install-x:hover{background:var(--surface-2); color:var(--ink)}
+.install-x:focus-visible{outline:none; box-shadow:0 0 0 3px var(--focus)}
+
+/* iOS 안내 시트 */
+.backdrop.guide-back{z-index:64}
+.sheet.guide{z-index:76}
+.guide-lead{margin:2px 30px 12px 0; font-size:12.5px; color:var(--muted); font-weight:500}
+.guide-steps{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px}
+.guide-steps li{display:flex; align-items:center; gap:11px; background:var(--surface-2); border:1px solid var(--line); border-radius:14px; padding:11px 12px}
+.guide-num{width:24px; height:24px; border-radius:50%; flex:none; display:grid; place-items:center; background:var(--job); color:#fff; font-size:12px; font-weight:800}
+.guide-step-t{font-size:13.5px; font-weight:700; letter-spacing:-.02em; line-height:1.4}
+.guide-step-t small{display:block; font-size:11.5px; font-weight:500; color:var(--muted); margin-top:1px}
+.guide-step-t svg{width:15px; height:15px; vertical-align:-2px; margin:0 2px}
+.guide-tip{margin:12px 0 0; font-size:11.5px; color:var(--muted); line-height:1.5}
+
+/* ── 토스트 ─────────────────────────── */
+.toast{position:fixed; left:50%; bottom:calc(22px + env(safe-area-inset-bottom)); transform:translateX(-50%) translateY(8px); z-index:90;
+  background:var(--toast-bg); color:var(--toast-ink); font-size:13px; font-weight:600; padding:10px 16px; border-radius:999px;
+  box-shadow:var(--shadow); opacity:0; transition:opacity .16s ease, transform .16s ease; pointer-events:none; white-space:nowrap}
+.toast.is-open{opacity:1; transform:translateX(-50%) translateY(0)}
+
+/* ── 오류 ─────────────────────────── */
+.load-error{margin:20px 0; padding:18px 16px; text-align:center; background:var(--surface); border:1px solid var(--line); border-radius:16px; font-size:13.5px; color:var(--muted)}
+.load-error button{appearance:none; margin-top:10px; border:1px solid var(--line-2); background:var(--surface); border-radius:999px; padding:8px 16px; font-size:13px; font-weight:700; cursor:pointer}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8 7V5.6A2.6 2.6 0 0 1 10.6 3h2.8A2.6 2.6 0 0 1 16 5.6V7"/><path d="M3 12.5h18"/><path d="M10.5 12.5v2h3v-2"/></svg>
+    </div>
+    <div class="hero-text">
+      <h1>진안 구인·지원</h1>
+      <p class="sub">구인공고·지원사업 마감</p>
+    </div>
+    <span class="today-chip" id="today-chip">불러오는 중</span>
+  </header>
+
+  <div class="summary" id="summary" aria-live="polite">
+    <span class="sum-item"><i class="dot blue"></i>진행 중 <b id="sum-open">–</b>건</span>
+    <span class="sum-item is-urgent" id="sum-urgent-box"><i class="dot coral"></i>마감 임박 <b id="sum-urgent">–</b>건</span>
+  </div>
+
+  <nav class="tabs-bar" id="tabs-bar" aria-label="분류">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" data-tab="all" aria-selected="false">전체<span class="cnt"></span></button>
+      <button class="tab" role="tab" data-tab="job" aria-selected="true"><i class="dot job"></i>구인<span class="cnt"></span></button>
+      <button class="tab" role="tab" data-tab="support" aria-selected="false"><i class="dot sup"></i>지원·모집<span class="cnt"></span></button>
+    </div>
+  </nav>
+
+  <div class="toolbar">
+    <div class="filter" role="group" aria-label="마감 포함 여부">
+      <button class="fchip" type="button" data-filter="open" aria-pressed="true">진행 중만</button>
+      <button class="fchip" type="button" data-filter="all" aria-pressed="false">마감 포함</button>
+    </div>
+    <span class="sort-note" aria-hidden="true">D-day 마감순
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></svg>
+    </span>
+  </div>
+
+  <main id="list" class="list" aria-live="polite">
+    <div class="skel"></div><div class="skel"></div><div class="skel"></div>
+  </main>
+
+  <footer class="trust" aria-labelledby="trust-title">
+    <div class="trust-head">
+      <h2 id="trust-title">수집 현황</h2>
+      <span class="stamp" id="stamp">마지막 확인 —</span>
+    </div>
+    <ul class="src-list" id="src-list"></ul>
+    <a class="work24-btn" id="work24-link" href="https://www.work24.go.kr/wk/a/b/1200/retriveDtlEmpSrchList.do?region=52720&webIsOut=region" target="_blank" rel="noopener">고용24 진안군 전체 검색 <span aria-hidden="true">↗</span></a>
+    <p class="trust-note">각 기관 공개 게시판에서 매일 아침 6시에 자동으로 모은 실제 공고입니다. 조건·마감일은 원문에서 꼭 확인하세요.</p>
+    <p class="trust-note">지역청년문화 사회적협동조합 해볼락 · apply.jin-an.kr</p>
+  </footer>
+</div>
+
+<div class="backdrop" id="backdrop" hidden></div>
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+  <div class="sheet-handle" aria-hidden="true"></div>
+  <button class="sheet-close" id="sheet-close" type="button" aria-label="닫기">✕</button>
+  <div class="sheet-body" id="sheet-body"></div>
+</section>
+
+<div class="install-bar" id="install-bar" role="region" aria-label="앱 설치" hidden>
+  <img class="install-ico" src="/icon-192.png" alt="" width="30" height="30">
+  <div class="install-text"><b>홈 화면에 추가</b><small>앱처럼 바로 열 수 있어요</small></div>
+  <button class="install-go" id="install-go" type="button">홈 화면에 추가</button>
+  <button class="install-x" id="install-x" type="button" aria-label="설치 안내 닫기">✕</button>
+</div>
+
+<div class="backdrop guide-back" id="guide-backdrop" hidden></div>
+<section class="sheet guide" id="guide" role="dialog" aria-modal="true" aria-labelledby="guide-title" hidden>
+  <div class="sheet-handle" aria-hidden="true"></div>
+  <button class="sheet-close" id="guide-close" type="button" aria-label="닫기">✕</button>
+  <div class="sheet-body">
+    <div class="sh-badges"><span class="badge job"><i></i>휴대폰</span></div>
+    <h2 class="sh-title" id="guide-title">홈 화면에 추가하기</h2>
+    <ol class="guide-steps" id="guide-steps"></ol>
+    <p class="guide-tip" id="guide-tip"></p>
+    <div class="sh-actions"><button class="btn primary" id="guide-ok" type="button">알겠어요</button></div>
+  </div>
+</section>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+  const WD = ['일','월','화','수','목','금','토'];
+  const state = { tab: 'job', filter: 'open', items: [], meta: null, sources: null, today: '', openId: null, loaded: false, lastFocus: null };
+
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  /* ── 날짜 도우미 (한국 시간 기준) ── */
+  function kstToday(){
+    const now = new Date();
+    const kst = new Date(now.getTime() + (now.getTimezoneOffset() + 540) * 60000);
+    return `${kst.getFullYear()}-${String(kst.getMonth()+1).padStart(2,'0')}-${String(kst.getDate()).padStart(2,'0')}`;
+  }
+  function toUTC(iso){
+    const p = String(iso).split('-').map(Number);
+    return Date.UTC(p[0], p[1]-1, p[2]);
+  }
+  function diffDays(a, b){ return Math.round((toUTC(b) - toUTC(a)) / 86400000); }
+  function fmtDate(iso, withYear){
+    if (!iso) return '';
+    const p = iso.split('-').map(Number);
+    const wd = WD[new Date(Date.UTC(p[0], p[1]-1, p[2])).getUTCDay()];
+    const ty = Number(state.today.slice(0,4));
+    const y = (withYear || p[0] !== ty) ? `${p[0]}.` : '';
+    return `${y}${p[1]}.${p[2]}(${wd})`;
+  }
+  function fmtLong(iso){
+    const p = iso.split('-').map(Number);
+    const wd = WD[new Date(Date.UTC(p[0], p[1]-1, p[2])).getUTCDay()];
+    return `${p[0]}년 ${p[1]}월 ${p[2]}일 (${wd})`;
+  }
+  function mdToday(){ const p = state.today.split('-'); return `${Number(p[1])}월 ${Number(p[2])}일 기준`; }
+
+  /* ── 상태 계산 (클라이언트 오늘 기준) ── */
+  function derive(it){
+    if (it.deadline) {
+      const d = diffDays(state.today, it.deadline);
+      return { dday: d, state: d >= 0 ? 'open' : 'closed' };
+    }
+    return { dday: null, state: 'unknown', always: !!it.always };
+  }
+  function pillHTML(it, d){
+    if (d.state === 'open') {
+      const txt = d.dday === 0 ? 'D-DAY' : `D-${d.dday}`;
+      return `<span class="dday${d.dday <= 3 ? ' urgent' : ''}">${txt}</span>`;
+    }
+    if (d.state === 'closed') return `<span class="dday closed">마감</span>`;
+    if (d.always) return `<span class="dday always">상시</span>`;
+    return `<span class="dday unknown">원문 확인</span>`;
+  }
+
+  /* ── 필터·정렬 ── */
+  function tabMatch(it){ return state.tab === 'all' || it.type === state.tab; }
+  function visibleItems(){
+    const rows = state.items.filter(tabMatch).map((it) => ({ it, ...derive(it) }));
+    const open = rows.filter((r) => r.state === 'open')
+      .sort((a, b) => a.dday - b.dday || a.it.title.localeCompare(b.it.title, 'ko'));
+    const unknown = rows.filter((r) => r.state === 'unknown')
+      .sort((a, b) => (b.it.posted || '').localeCompare(a.it.posted || '') || a.it.title.localeCompare(b.it.title, 'ko'));
+    const closed = rows.filter((r) => r.state === 'closed')
+      .sort((a, b) => b.dday - a.dday || a.it.title.localeCompare(b.it.title, 'ko'));
+    return { open, unknown, closed, total: rows.length };
+  }
+  function cardHTML(r){
+    const it = r.it;
+    const typeLabel = it.type === 'job' ? '구인' : '지원·모집';
+    const orgLine = [it.org, it.dept].filter(Boolean).join(' · ');
+    const chip = it.category ? `<span class="chip">${esc(it.category)}</span>` : '';
+    const check = r.state === 'unknown' && !r.always ? `<span class="badge check">원문 확인 필요</span>` : '';
+    let footDate;
+    if (r.state === 'open') footDate = `<span class="dl${r.dday <= 3 ? ' urgent' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>마감 <b>${esc(fmtDate(it.deadline))}</b></span>`;
+    else if (r.state === 'closed') footDate = `<span class="dl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>마감 <b>${esc(fmtDate(it.deadline))}</b></span>`;
+    else footDate = `<span class="dl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>마감일 미표기</span>`;
+    const posted = it.posted ? `<span class="posted">등록 ${esc(fmtDate(it.posted))}</span>` : '';
+    return `<article class="card${r.state === 'closed' ? ' is-closed' : ''}${r.state === 'unknown' ? ' is-unknown' : ''}" data-id="${esc(it.id)}" data-type="${esc(it.type)}" role="button" tabindex="0" aria-label="${esc(it.title)}">
+      <div class="card-top">
+        <span class="badge ${it.type === 'job' ? 'job' : 'support'}"><i></i>${typeLabel}</span>
+        ${pillHTML(it, r)}
+      </div>
+      <h3 class="card-title">${esc(it.title)}</h3>
+      ${orgLine ? `<p class="card-org">${esc(orgLine)}</p>` : ''}
+      <div class="card-chips">${chip}${check}</div>
+      <div class="card-foot">${footDate}${posted}</div>
+    </article>`;
+  }
+
+  function render(){
+    if (!state.loaded) return;
+    const v = visibleItems();
+    const list = $('#list');
+    const openCount = v.open.length + v.unknown.length;
+    const urgentCount = v.open.filter((r) => r.dday <= 3).length;
+    $('#sum-open').textContent = openCount;
+    $('#sum-urgent').textContent = urgentCount;
+    $('#sum-urgent-box').classList.toggle('is-urgent', urgentCount > 0);
+    $('#today-chip').textContent = mdToday();
+    // 탭 숫자 (현재 필터 기준으로 보이는 건수)
+    const allRows = state.items.filter((it) => state.filter === 'all' || derive(it).state !== 'closed');
+    $$('.tab').forEach((t) => {
+      const tab = t.dataset.tab;
+      const n = allRows.filter((it) => tab === 'all' || it.type === tab).length;
+      t.querySelector('.cnt').textContent = n ? String(n) : '';
+      t.setAttribute('aria-selected', String(tab === state.tab));
+    });
+
+    if (!v.total) {
+      list.innerHTML = `<div class="empty">이 분류에는 지금 보여 줄 공고가 없어요.<br>다른 탭을 눌러 보세요.</div>`;
+      return;
+    }
+    if (state.filter === 'open') {
+      const rows = [...v.open, ...v.unknown];
+      list.innerHTML = rows.length ? rows.map(cardHTML).join('') : `<div class="empty">지금 진행 중인 공고가 없어요.<br><b>마감 포함</b>을 눌러 최근 마감된 공고를 볼 수 있어요.</div>`;
+    } else {
+      let html = [...v.open, ...v.unknown].map(cardHTML).join('');
+      if (v.closed.length) {
+        html += `<div class="list-divider">마감된 공고 ${v.closed.length}건</div>` + v.closed.map(cardHTML).join('');
+      }
+      list.innerHTML = html;
+    }
+  }
+
+  /* ── 상세 시트 ── */
+  function sheetHTML(it){
+    const d = derive(it);
+    const typeLabel = it.type === 'job' ? '구인' : '지원·모집';
+    const orgLine = [it.org, it.dept && !String(it.dept).startsWith('청년정책') ? it.dept : ''].filter(Boolean).join(' · ');
+    let ddayInline = '';
+    if (d.state === 'open') ddayInline = `<span class="sh-dday${d.dday <= 3 ? ' urgent' : ''}">${d.dday === 0 ? 'D-DAY' : 'D-' + d.dday}</span>`;
+    else if (d.state === 'closed') ddayInline = `<span class="sh-dday closed">마감</span>`;
+    else if (d.always) ddayInline = `<span class="sh-dday">상시</span>`;
+
+    let deadlineRow;
+    if (d.state === 'open' || d.state === 'closed') {
+      const basis = it.deadline_basis ? `${esc(it.deadline_basis)} 기준` : '마감일';
+      deadlineRow = `<div><dt>마감일</dt><dd>${esc(fmtLong(it.deadline))} ${ddayInline}<small>${basis}${d.state === 'closed' ? ' · 이미 마감된 공고예요' : ''}</small></dd></div>`;
+    } else if (d.always) {
+      deadlineRow = `<div><dt>마감일</dt><dd>상시 운영 ${ddayInline}<small>공고문에 별도 마감일이 표기되지 않았어요. 원문에서 꼭 확인하세요.</small></dd></div>`;
+    } else {
+      deadlineRow = `<div><dt>마감일</dt><dd><span class="badge check">원문 확인 필요</span><small>공고문에 마감일이 적혀 있지 않아요. 등록일은 ${it.posted ? esc(fmtLong(it.posted)) : '미표기'}이며 원문에서 확인하세요.</small></dd></div>`;
+    }
+    const rows = [deadlineRow];
+    if (it.posted) rows.push(`<div><dt>등록일</dt><dd>${esc(fmtLong(it.posted))}</dd></div>`);
+    if (it.category) rows.push(`<div><dt>분류</dt><dd>${it.type === 'job' ? '구인' : '지원·모집'} · ${esc(it.category)}</dd></div>`);
+    if (it.location) rows.push(`<div><dt>근무지</dt><dd>${esc(it.location)}</dd></div>`);
+    if (it.salary) rows.push(`<div><dt>임금</dt><dd>${esc(it.salary)}</dd></div>`);
+    if (it.phone) rows.push(`<div><dt>문의</dt><dd><a href="tel:${esc(String(it.phone).replace(/[^0-9+]/g, ''))}">${esc(it.phone)}</a></dd></div>`);
+    const bodyText = it.detail || it.summary || '';
+    const sumNorm = (it.summary || '').replace(/\s+/g, ' ').trim();
+    const detNorm = bodyText.replace(/\s+/g, ' ').trim();
+    const sumIsDup = sumNorm && detNorm && (detNorm.includes(sumNorm.slice(0, 24)) || sumNorm.includes(detNorm.slice(0, 24)));
+    const summaryText = it.summary && it.detail && it.summary !== it.detail && !sumIsDup ? `<div class="sh-section"><h3>한눈에</h3><p class="sh-detail">${esc(it.summary)}</p></div>` : '';
+    const detailBlock = bodyText ? `<div class="sh-section"><h3>공고 내용</h3><p class="sh-detail">${esc(bodyText)}</p></div>` : '';
+    return `
+      <div class="sh-badges">
+        <span class="badge ${it.type === 'job' ? 'job' : 'support'}"><i></i>${typeLabel}</span>
+        ${it.category ? `<span class="chip">${esc(it.category)}</span>` : ''}
+        ${d.state === 'unknown' && !d.always ? '<span class="badge check">원문 확인 필요</span>' : ''}
+      </div>
+      <h2 class="sh-title" id="sheet-title">${esc(it.title)}</h2>
+      ${orgLine ? `<p class="sh-org">${esc(orgLine)}</p>` : ''}
+      <dl class="sh-meta">${rows.join('')}</dl>
+      ${summaryText}${detailBlock}
+      <div class="sh-actions">
+        <a class="btn primary${it.type === 'support' ? ' support' : ''}" href="${esc(it.url)}" target="_blank" rel="noopener">원문 보기 <span aria-hidden="true">↗</span></a>
+        <button class="btn ghost" id="share-btn" type="button">링크 공유</button>
+      </div>
+      <p class="sh-src">출처: ${esc(it.source_name || '')} · 자동 수집 ${state.meta && state.meta.generated_label ? esc(state.meta.generated_label) : ''}</p>`;
+  }
+
+  function openSheet(id, opts){
+    const it = state.items.find((x) => x.id === id);
+    if (!it) return;
+    state.openId = id;
+    const sheet = $('#sheet'), back = $('#backdrop');
+    if (!sheet.classList.contains('is-open') && opts && opts.saveFocus !== false) state.lastFocus = document.activeElement;
+    $('#sheet-body').innerHTML = sheetHTML(it);
+    $('#sheet-body').scrollTop = 0;
+    back.hidden = false; sheet.hidden = false;
+    requestAnimationFrame(() => { back.classList.add('is-open'); sheet.classList.add('is-open'); });
+    document.body.classList.add('locked');
+    try { history.replaceState(null, '', location.pathname + location.search + '#item=' + encodeURIComponent(id)); } catch (e) {}
+    const shareBtn = $('#share-btn');
+    if (shareBtn) shareBtn.addEventListener('click', () => shareLink(id));
+    $('#sheet-close').focus({ preventScroll: true });
+  }
+  function closeSheet(){
+    const sheet = $('#sheet'), back = $('#backdrop');
+    if (!sheet.classList.contains('is-open')) return;
+    state.openId = null;
+    sheet.classList.remove('is-open'); back.classList.remove('is-open');
+    document.body.classList.remove('locked');
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    setTimeout(() => { if (!sheet.classList.contains('is-open')) { sheet.hidden = true; back.hidden = true; } }, 240);
+    if (state.lastFocus && state.lastFocus.focus) { try { state.lastFocus.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  function shareLink(id){
+    const url = location.origin + location.pathname + '#item=' + encodeURIComponent(id);
+    const done = () => toast('링크를 복사했어요');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(done).catch(() => fallbackCopy(url, done));
+    } else fallbackCopy(url, done);
+  }
+  function fallbackCopy(text, cb){
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.top = '-1000px';
+      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); cb();
+    } catch (e) { toast('주소창의 링크를 복사해 주세요'); }
+  }
+  let toastTimer = null;
+  function toast(msg){
+    const t = $('#toast'); t.textContent = msg; t.classList.add('is-open');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('is-open'), 1900);
+  }
+
+  /* ── 출처(신뢰도) 섹션 ── */
+  function renderSources(){
+    const s = state.sources;
+    if (!s) return;
+    $('#stamp').textContent = `마지막 확인 ${s.generated_label || ''}`;
+    const list = $('#src-list');
+    list.innerHTML = (s.sources || []).map((src) => {
+      let statusHtml;
+      if (src.status === 'ok') statusHtml = `<span class="src-status ok">✓ 성공 ${src.count}건</span>`;
+      else if (src.status === 'api_key_needed') statusHtml = `<span class="src-status api_key_needed">⚠ API 키 대기</span>`;
+      else statusHtml = `<span class="src-status error">⚠ 오류</span>`;
+      const msg = src.status === 'ok' ? (src.message || '') : (src.message || src.error || '');
+      return `<li class="src" data-status="${esc(src.status)}">
+        <a class="src-name" href="${esc(src.url)}" target="_blank" rel="noopener">${esc(src.name)} <span aria-hidden="true">↗</span></a>
+        ${statusHtml}
+        <span class="src-msg">${esc(msg)}</span>
+      </li>`;
+    }).join('');
+    if (s.work24_search_url) $('#work24-link').href = s.work24_search_url;
+  }
+
+  /* ── 데이터 로드 ── */
+  async function load(){
+    try {
+      const bust = '?v=' + Date.now();
+      const [ri, rs] = await Promise.all([
+        fetch('data/items.json' + bust, { cache: 'no-store' }),
+        fetch('data/sources.json' + bust, { cache: 'no-store' }),
+      ]);
+      if (!ri.ok) throw new Error('items.json ' + ri.status);
+      const data = await ri.json();
+      state.meta = data;
+      state.items = Array.isArray(data.items) ? data.items : [];
+      state.sources = rs.ok ? await rs.json() : null;
+      state.today = kstToday();
+      state.loaded = true;
+      renderSources();
+      render();
+      openFromHash();
+      setTimeout(maybeShowInstallBar, 500);
+    } catch (err) {
+      console.error(err);
+      $('#list').innerHTML = `<div class="load-error">공고를 불러오지 못했어요.<br>전화·인터넷 연결을 확인한 뒤 다시 시도해 주세요.<br><button type="button" id="retry-btn">다시 불러오기</button></div>`;
+      const b = $('#retry-btn'); if (b) b.addEventListener('click', () => { location.reload(); });
+    }
+  }
+
+  function openFromHash(){
+    const m = location.hash.match(/^#item=(.+)$/);
+    if (m) {
+      const id = decodeURIComponent(m[1]);
+      if (state.items.some((x) => x.id === id)) openSheet(id, { saveFocus: false });
+    }
+  }
+
+  /* ── 홈 화면에 추가 (설치) ── */
+  let deferredPrompt = null;
+  const INSTALL_KEY = 'jinan-apply-install-dismissed';
+  function isStandalone(){
+    return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+  }
+  function isIOS(){
+    const ua = navigator.userAgent || '';
+    return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+  function isAndroid(){
+    return /Android/i.test(navigator.userAgent || '');
+  }
+  function installDismissed(){
+    try { return localStorage.getItem(INSTALL_KEY) === '1'; } catch (e) { return false; }
+  }
+  function setInstallBar(show){
+    const bar = $('#install-bar');
+    if (!bar) return;
+    bar.hidden = !show;
+    document.body.classList.toggle('has-install-bar', !!show);
+  }
+  function maybeShowInstallBar(){
+    if (isStandalone() || installDismissed()) { setInstallBar(false); return; }
+    setInstallBar(true);
+  }
+  function guideStepsHTML(){
+    // iPhone/iPad Safari: 공유 → 홈 화면에 추가 (2컷)
+    if (isIOS()) {
+      return {
+        steps: [
+          ['Safari 오른쪽 아래의 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m8 7 4-4 4 4"/><path d="M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg> 공유 버튼을 누르세요', '사각형에서 화살표가 위로 나가는 버튼이에요'],
+          ['메뉴에서 ‘홈 화면에 추가’를 선택하세요', '맨 아래로 내리면 있고, 오른쪽 위 ‘추가’를 누르면 끝!'],
+        ],
+        tip: '이미 홈 화면에 있거나, 크롬·엣지에서도 같은 방법으로 추가할 수 있어요.',
+      };
+    }
+    if (isAndroid()) {
+      return {
+        steps: [
+          ['크롬 오른쪽 위 <b>⋮</b> 메뉴를 누르세요', '점 세 개 버튼이에요'],
+          ['‘앱 설치’ 또는 ‘홈 화면에 추가’를 선택하세요', '홈 화면에 아이콘이 생겨요'],
+        ],
+        tip: '크롬·엣지 브라우저에서 한 번에 설치될 수 있어요.',
+      };
+    }
+    return {
+      steps: [
+        ['브라우저 메뉴를 여세요', '주소창 옆의 메뉴 버튼을 누르세요'],
+        ['‘홈 화면에 추가’ 또는 ‘앱 설치’를 선택하세요', '홈 화면에 진안 구인·지원 아이콘이 생겨요'],
+      ],
+      tip: 'iPhone·iPad는 Safari에서 공유(□↑) → 홈 화면에 추가 순서예요.',
+    };
+  }
+  function openGuide(){
+    const g = guideStepsHTML();
+    $('#guide-steps').innerHTML = g.steps.map((s, i) => `<li><span class="guide-num">${i + 1}</span><span class="guide-step-t">${s[0]}<small>${s[1]}</small></span></li>`).join('');
+    $('#guide-tip').textContent = g.tip;
+    const sheet = $('#guide'), back = $('#guide-backdrop');
+    back.hidden = false; sheet.hidden = false;
+    requestAnimationFrame(() => { back.classList.add('is-open'); sheet.classList.add('is-open'); });
+    document.body.classList.add('locked');
+    try { history.replaceState(null, '', location.pathname + location.search + '#install'); } catch (e) {}
+    $('#guide-ok').focus({ preventScroll: true });
+  }
+  function closeGuide(){
+    const sheet = $('#guide'), back = $('#guide-backdrop');
+    if (!sheet.classList.contains('is-open')) return;
+    sheet.classList.remove('is-open'); back.classList.remove('is-open');
+    if (!$('#sheet').classList.contains('is-open')) document.body.classList.remove('locked');
+    try { if (location.hash === '#install') history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    setTimeout(() => { if (!sheet.classList.contains('is-open')) { sheet.hidden = true; back.hidden = true; } }, 240);
+  }
+  async function onInstallClick(){
+    if (deferredPrompt) {
+      try {
+        deferredPrompt.prompt();
+        const choice = await deferredPrompt.userChoice;
+        deferredPrompt = null;
+        if (choice && choice.outcome === 'accepted') { setInstallBar(false); toast('홈 화면에 추가했어요'); }
+        else toast('언제든 다시 추가할 수 있어요');
+        return;
+      } catch (e) { /* 아래 안내 시트로 */ }
+    }
+    openGuide();
+  }
+
+  /* ── 이벤트 ── */
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; if (!isStandalone() && !installDismissed()) setInstallBar(true); });
+  window.addEventListener('appinstalled', () => { deferredPrompt = null; setInstallBar(false); toast('홈 화면에 추가했어요'); });
+  if ($('#install-go')) $('#install-go').addEventListener('click', onInstallClick);
+  if ($('#install-x')) $('#install-x').addEventListener('click', () => { setInstallBar(false); try { localStorage.setItem(INSTALL_KEY, '1'); } catch (e) {} });
+  if ($('#guide-close')) $('#guide-close').addEventListener('click', closeGuide);
+  if ($('#guide-backdrop')) $('#guide-backdrop').addEventListener('click', closeGuide);
+  if ($('#guide-ok')) $('#guide-ok').addEventListener('click', closeGuide);
+  $$('.tab').forEach((t) => t.addEventListener('click', () => {
+    if (state.tab === t.dataset.tab) return;
+    state.tab = t.dataset.tab; render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }));
+  $$('.fchip').forEach((c) => c.addEventListener('click', () => {
+    state.filter = c.dataset.filter;
+    $$('.fchip').forEach((x) => x.setAttribute('aria-pressed', String(x === c)));
+    render();
+  }));
+  $('#list').addEventListener('click', (e) => {
+    const card = e.target.closest('.card');
+    if (card) openSheet(card.dataset.id);
+  });
+  $('#list').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const card = e.target.closest('.card');
+    if (card) { e.preventDefault(); openSheet(card.dataset.id); }
+  });
+  $('#sheet-close').addEventListener('click', closeSheet);
+  $('#backdrop').addEventListener('click', closeSheet);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeGuide(); closeSheet(); } });
+  window.addEventListener('hashchange', () => { if (!state.openId) openFromHash(); else if (!/^#item=/.test(location.hash)) closeSheet(); });
+  window.addEventListener('scroll', () => {
+    $('#tabs-bar').classList.toggle('is-stuck', window.scrollY > 8);
+  }, { passive: true });
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+  }
+  load();
+})();
+</script>
+</body>
+</html>

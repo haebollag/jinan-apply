@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""진안 구인·지원(apply.jin-an.kr) 라이브 주소 검증 + 증거 스크린샷."""
+import json
+import os
+import re
+import ssl
+import sys
+import socket
+import urllib.request
+from datetime import datetime, timezone
+
+from playwright.sync_api import sync_playwright
+
+BASE = os.environ.get("APPLY_BASE", "https://apply.jin-an.kr")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PREVIEW = os.path.join(ROOT, "preview")
+os.makedirs(PREVIEW, exist_ok=True)
+
+_SYSROOT = "/workspace/.local/sysroot/usr/lib/x86_64-linux-gnu"
+if os.path.isdir(_SYSROOT):
+    os.environ["LD_LIBRARY_PATH"] = _SYSROOT + ":" + os.environ.get("LD_LIBRARY_PATH", "")
+
+t = {"passed": 0, "failed": 0, "fails": []}
+
+
+def ok(cond, msg):
+    if cond:
+        t["passed"] += 1
+        print("  PASS:", msg)
+    else:
+        t["failed"] += 1
+        t["fails"].append(msg)
+        print("  FAIL:", msg)
+
+
+def http_get(url, timeout=25):
+    req = urllib.request.Request(url, headers={"User-Agent": "JinanApplyVerify/1.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.status, dict(r.headers), r.read()
+
+
+def check_http():
+    print("== 1. HTTP · TLS · 데이터")
+    st, hd, body = http_get(BASE + "/")
+    ok(st == 200, f"GET / → {st}")
+    ok(len(body) > 5000 and "진안 구인·지원".encode() in body, "index.html 내용")
+    ok("no-cache" in (hd.get("Cache-Control") or ""), f"Cache-Control: {hd.get('Cache-Control')}")
+    ok(hd.get("Strict-Transport-Security") is not None, "HSTS 헤더")
+    ok("frame-ancestors" in (hd.get("Content-Security-Policy") or ""), "CSP 헤더")
+    ok(hd.get("X-Content-Type-Options") == "nosniff", "nosniff")
+    host = re.sub(r"^https?://", "", BASE).split("/")[0]
+    ctx = ssl.create_default_context()
+    with socket.create_connection((host, 443), timeout=15) as sock:
+        with ctx.wrap_socket(sock, server_hostname=host) as ss:
+            cert = ss.getpeercert()
+    ok(cert and cert.get("subject"), f"TLS 인증서 유효 ({host})")
+    not_after = datetime.strptime(cert["notAfter"], "%b %d %H:%M:%S %Y %Z").replace(tzinfo=timezone.utc)
+    ok(not_after > datetime.now(timezone.utc), f"인증서 만료 전: {not_after.date()}")
+
+    st, hd, body = http_get(BASE + "/data/items.json")
+    items = json.loads(body)
+    ok(st == 200 and items["total"] == len(items["items"]) and items["total"] > 0, f"items.json 총 {items.get('total')}건")
+    ok(all(x["url"].startswith("http") for x in items["items"]), "모든 항목 원문 링크")
+    st, hd, body = http_get(BASE + "/data/sources.json")
+    src = json.loads(body)
+    ok(st == 200 and len(src["sources"]) == 5, "sources.json 기관 5곳")
+    ok(any(s["status"] == "ok" and s["count"] > 0 for s in src["sources"] if s["id"] == "work24"), "고용24 수집 성공")
+    ok("no-store" in (hd.get("Cache-Control") or ""), f"sources.json no-store: {hd.get('Cache-Control')}")
+    for p in ("manifest.json", "sw.js", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "favicon-32.png"):
+        st, _, _ = http_get(f"{BASE}/{p}")
+        ok(st == 200, f"GET /{p} → {st}")
+    return items
+
+
+def check_ui():
+    print("== 2. 라이브 화면 (Playwright)")
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        # 모바일 라이트
+        ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, color_scheme="light", locale="ko-KR")
+        page = ctx.new_page()
+        errors = []
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(BASE + "/", wait_until="networkidle")
+        page.wait_for_selector(".card", timeout=15000)
+        ok(page.locator(".hero h1").inner_text().strip() == "진안 구인·지원", "헤더 제목")
+        ok(page.locator(".tab").count() == 3, "탭 3개")
+        ok(page.locator(".card").count() > 0, f"카드 {page.locator('.card').count()}장")
+        ok(page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth") <= 0, "모바일 가로 넘침 0px")
+        ok(page.locator(".src").count() == 5 and page.locator(".src-status.ok").count() >= 4, "수집 현황 5기관 ✓")
+        ok("region=52720" in page.locator("#work24-link").get_attribute("href"), "고용24 진안군 검색 버튼")
+        page.screenshot(path=os.path.join(PREVIEW, "live_apply_mobile.png"))
+
+        # 상세 시트
+        first = page.locator(".card").first
+        title = first.locator(".card-title").inner_text().strip()
+        first.click()
+        page.wait_for_selector("#sheet.is-open", timeout=5000)
+        page.wait_for_timeout(400)
+        ok(page.locator("#sheet-title").inner_text().strip() == title, "상세 시트 제목 일치")
+        ok("원문 보기" in page.locator("#sheet").inner_text(), "원문 보기 버튼")
+        ok(page.evaluate("() => location.hash").startswith("#item="), "#item=<id> 주소")
+        page.screenshot(path=os.path.join(PREVIEW, "live_apply_sheet.png"))
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
+        ok(page.locator("#sheet").is_hidden(), "Escape로 시트 닫힘")
+        ok(len(errors) == 0, f"모바일 콘솔 오류 0: {errors[:2]}")
+        ctx.close()
+
+        # 데스크톱 라이트
+        ctx = b.new_context(viewport={"width": 1280, "height": 800}, device_scale_factor=2, color_scheme="light", locale="ko-KR")
+        page = ctx.new_page()
+        errors = []
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(BASE + "/", wait_until="networkidle")
+        page.wait_for_selector(".card", timeout=15000)
+        ok(page.evaluate("() => getComputedStyle(document.getElementById('list')).gridTemplateColumns.split(' ').length") == 2, "데스크톱 2열")
+        ok(page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth") <= 0, "데스크톱 가로 넘침 0px")
+        page.screenshot(path=os.path.join(PREVIEW, "live_apply_desktop.png"))
+        page.locator(".card").first.click()
+        page.wait_for_selector("#sheet.is-open", timeout=5000)
+        page.wait_for_timeout(300)
+        page.screenshot(path=os.path.join(PREVIEW, "live_apply_desktop_sheet.png"))
+        ok(len(errors) == 0, f"데스크톱 콘솔 오류 0: {errors[:2]}")
+        ctx.close()
+
+        # 모바일 다크
+        ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, color_scheme="dark", locale="ko-KR")
+        page = ctx.new_page()
+        page.goto(BASE + "/", wait_until="networkidle")
+        page.wait_for_selector(".card", timeout=15000)
+        ok(page.evaluate("() => getComputedStyle(document.body).backgroundColor") == "rgb(16, 18, 22)", "다크 배경")
+        page.screenshot(path=os.path.join(PREVIEW, "live_apply_mobile_dark.png"))
+        ctx.close()
+        b.close()
+
+
+def main():
+    items = check_http()
+    check_ui()
+    print(f"\n결과: {t['passed']} PASS · {t['failed']} FAIL")
+    if t["failed"]:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,19 @@
+{
+  "name": "진안 구인·지원",
+  "short_name": "진안 구인·지원",
+  "description": "진안 곳곳의 구인공고와 지원사업 모집 마감을 한 화면에 모아 D-day 순으로 보여 주는 진안 구인·지원",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "lang": "ko",
+  "dir": "ltr",
+  "background_color": "#F7F8FA",
+  "theme_color": "#F7F8FA",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
