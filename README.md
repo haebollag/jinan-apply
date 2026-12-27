@@ -138,3 +138,8 @@ python3 test/verify_live.py          # https://apply.jin-an.kr 라이브 검증
 - Azure가 추가한 워크플로가 `main` 푸시마다 배포
 - 가비아 DNS(`jin-an.kr`): `CNAME apply → <azure-default-host>` 1건만 추가 (기존 `bus`·`pay`·`calendar`·apex 불변)
 - Azure 사용자 지정 도메인 `apply.jin-an.kr` + SSL 인증서 자동 발급
+
+## 변경 기록
+
+- 이름 변경(2026-12-28 07:18): **`진안 구인·지원` → `진안 구인·지원사업`** — `<title>`·og:title·JSON-LD `name`·apple-mobile-web-app-title·헤더 `h1`·홈 화면 안내 문구·`manifest.json`(name·short_name·description)·스크립트 docstring. 320px 좁은 화면에서 이름이 한 줄에 들어가도록 `@media (max-width:359px)`에서만 `h1` 17px·hero gap 8px 보정(360px 이상은 기존 20px 그대로). sw 캐시 **v2→v3** · feat `7bee843` · Actions `52178869421` 성공 · 로컬 **2180 PASS / 0 FAIL** · 라이브 **68 PASS / 0 FAIL** · 헤더 이름 320/390/430/1280 한 줄·잘림·기준일 칩 겹침·가로 넘침 검사 추가 · 스크린샷 `preview/live_apply_mobile.png`, `preview/live_apply_header_320.png`, `preview/live_apply_mobile_430.png`
+- 남은 수동 작업: `.github/workflows/collect.yml`의 워크플로 표시 이름(`진안 구인·지원 — 자동 수집`)과 매일 데이터 커밋 메시지(`chore(data): 진안 구인·지원 자동 수집 …`)는 GitHub App에 `workflows` 권한이 없어 푸시가 거절되어 바꾸지 못했다. 이 파일 2곳의 이름을 `진안 구인·지원사업`으로 바꾸면 이후 자동 수집 커밋 메시지에도 새 이름이 쓰인다. 수집 동작·데이터에는 영향 없음.
