@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-27T06:01:44+09:00",
- "generated_label": "2026-12-27 06:01 KST",
+ "generated_at": "2026-12-28T06:02:16+09:00",
+ "generated_label": "2026-12-28 06:02 KST",
  "work24_search_url": "https://www.work24.go.kr/wk/a/b/1200/retriveDtlEmpSrchList.do?region=52720&webIsOut=region",
  "sources": [
   {
@@ -17,7 +17,7 @@
    "always": 0,
    "budget": 0,
    "unknown": 0,
-   "checked_at": "2026-12-27 06:01"
+   "checked_at": "2026-12-28 06:02"
   },
   {
    "id": "jinan_gov_notice",
@@ -33,7 +33,7 @@
    "always": 0,
    "budget": 0,
    "unknown": 2,
-   "checked_at": "2026-12-27 06:01"
+   "checked_at": "2026-12-28 06:02"
   },
   {
    "id": "jinan_center",
@@ -49,7 +49,7 @@
    "always": 0,
    "budget": 0,
    "unknown": 0,
-   "checked_at": "2026-12-27 06:01"
+   "checked_at": "2026-12-28 06:02"
   },
   {
    "id": "jinan_youth",
@@ -65,7 +65,7 @@
    "always": 5,
    "budget": 1,
    "unknown": 42,
-   "checked_at": "2026-12-27 06:01"
+   "checked_at": "2026-12-28 06:02"
   },
   {
    "id": "work24",
@@ -82,7 +82,7 @@
    "always": 0,
    "budget": 0,
    "unknown": 0,
-   "checked_at": "2026-12-27 06:01"
+   "checked_at": "2026-12-28 06:02"
   }
  ],
  "total": 142,
