@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""진안 구인·지원(apply.jin-an.kr) 로컬 검증 — 로컬 HTTP 서버 + Playwright.
+"""진안 구인·지원사업(apply.jin-an.kr) 로컬 검증 — 로컬 HTTP 서버 + Playwright.
 
 검증 항목
   · 데이터: items.json(실제 공고·마감일·상태·링크·중복), sources.json(기관별 상태·마지막 확인)
@@ -180,7 +180,7 @@ def check_mobile(browser):
     ctx, page, errors = new_page(browser, 390, 844)
     wait_loaded(page)
 
-    t.ok(page.locator(".hero h1").inner_text().strip() == "진안 구인·지원", "헤더 제목")
+    t.ok(page.locator(".hero h1").inner_text().strip() == "진안 구인·지원사업", "헤더 제목")
     t.ok("구인공고·지원사업 마감" in page.locator(".hero .sub").inner_text(), "헤더 부제")
     t.ok(page.locator(".logo svg").count() == 1, "라운드 아이콘")
     # 진안 포털 돌아가기 링크
@@ -465,12 +465,40 @@ def check_desktop(browser):
     ctx.close()
 
 
+def check_header_widths(browser):
+    print("== 6-1. 헤더 이름 '진안 구인·지원사업' 폭별 한 줄·잘림·넘침 (320/390/430/1280)")
+    for w, h in ((320, 700), (390, 844), (430, 932), (1280, 800)):
+        ctx, page, errors = new_page(browser, w, h)
+        page.goto(BASE + "/", wait_until="networkidle")
+        page.wait_for_selector(".card", timeout=8000)
+        info = page.evaluate("""() => {
+          const h1 = document.querySelector('.hero h1');
+          const chip = document.querySelector('.today-chip');
+          const rng = document.createRange(); rng.selectNodeContents(h1);
+          const rects = Array.from(rng.getClientRects()).filter(r => r.width > 0 && r.height > 0);
+          const hb = h1.getBoundingClientRect(), cb = chip.getBoundingClientRect();
+          return {text: h1.innerText.trim(), lines: rects.length, sw: h1.scrollWidth, cw: h1.clientWidth,
+                  h1Right: hb.right, chipLeft: cb.left, chipRight: cb.right, vw: innerWidth,
+                  over: document.documentElement.scrollWidth - innerWidth};
+        }""")
+        t.ok(info["text"] == "진안 구인·지원사업", f"[{w}] 헤더 이름")
+        t.ok(info["lines"] == 1, f"[{w}] 헤더 이름 한 줄 ({info['lines']}줄)")
+        t.ok(info["sw"] <= info["cw"] + 1, f"[{w}] 헤더 이름 잘림 없음 ({info['sw']}≤{info['cw']})")
+        t.ok(info["h1Right"] <= info["chipLeft"] - 2, f"[{w}] 헤더 이름·기준일 칩 겹침 없음 ({info['h1Right']:.1f}≤{info['chipLeft']:.1f})")
+        t.ok(info["chipRight"] <= info["vw"] + 0.5, f"[{w}] 기준일 칩 화면 안")
+        t.ok(info["over"] <= 0, f"[{w}] 가로 넘침 0px")
+        t.ok(len(errors) == 0, f"[{w}] 콘솔 오류 0: {errors[:2]}")
+        if w in (320, 430):
+            page.screenshot(path=os.path.join(PREVIEW, f"local_header_{w}.png"))
+        ctx.close()
+
+
 def check_pwa(browser):
     print("== 7. PWA · 아이콘 · 접근성")
     ctx, page, errors = new_page(browser, 390, 844)
     wait_loaded(page)
     mf = page.evaluate("() => fetch('/manifest.json').then(r => r.json())")
-    t.ok(mf["name"] == "진안 구인·지원" and mf["short_name"] == "진안 구인·지원", "manifest 이름")
+    t.ok(mf["name"] == "진안 구인·지원사업" and mf["short_name"] == "진안 구인·지원사업", "manifest 이름")
     t.ok(mf["display"] == "standalone" and mf["theme_color"] == "#F7F8FA", "manifest 표시·테마")
     t.ok(len(mf["icons"]) == 3, "manifest 아이콘 3종")
     for p in ("icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "favicon-32.png"):
@@ -510,6 +538,7 @@ def check_install(browser):
     if page.locator("#guide.is-open").count() == 1:
         t.ok(page.locator("#guide-steps li").count() == 2, "안내 단계 2컷")
         t.ok("홈 화면에 추가" in page.locator("#guide").inner_text(), "안내 시트 제목")
+        t.ok("진안 구인·지원사업 아이콘" in page.locator("#guide").inner_text(), "안내 시트에 새 이름")
         page.wait_for_timeout(360)
         page.screenshot(path=os.path.join(PREVIEW, "local_mobile_install_guide.png"))
         page.locator("#guide-ok").click()
@@ -568,6 +597,7 @@ def main():
             check_hash_deeplink(browser)
             check_dark(browser)
             check_desktop(browser)
+            check_header_widths(browser)
             check_pwa(browser)
             check_install(browser)
             browser.close()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""진안 구인·지원(apply.jin-an.kr) 라이브 주소 검증 + 증거 스크린샷."""
+"""진안 구인·지원사업(apply.jin-an.kr) 라이브 주소 검증 + 증거 스크린샷."""
 import json
 import os
 import re
@@ -43,7 +43,7 @@ def check_http():
     print("== 1. HTTP · TLS · 데이터")
     st, hd, body = http_get(BASE + "/")
     ok(st == 200, f"GET / → {st}")
-    ok(len(body) > 5000 and "진안 구인·지원".encode() in body, "index.html 내용")
+    ok(len(body) > 5000 and "진안 구인·지원사업".encode() in body, "index.html 내용")
     ok("no-cache" in (hd.get("Cache-Control") or ""), f"Cache-Control: {hd.get('Cache-Control')}")
     ok(hd.get("Strict-Transport-Security") is not None, "HSTS 헤더")
     ok("frame-ancestors" in (hd.get("Content-Security-Policy") or ""), "CSP 헤더")
@@ -69,7 +69,7 @@ def check_http():
        f"라이브 월랑 {len(youth)}건 주최 기관 분리·수집 경로 curation")
     ok(any(x.get("issuer_dept") for x in youth), "라이브 월랑 항목에 실제 부서(발행 기관) 분리")
     st, hd, body = http_get(BASE + "/sw.js")
-    ok(b"jinan-apply-v2" in body, "sw.js 캐시 v2")
+    ok(b"jinan-apply-v3" in body, "sw.js 캐시 v3")
     st, hd, body = http_get(BASE + "/data/sources.json")
     src = json.loads(body)
     ok(st == 200 and len(src["sources"]) == 5, "sources.json 기관 5곳")
@@ -93,7 +93,7 @@ def check_ui():
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(BASE + "/", wait_until="networkidle")
         page.wait_for_selector(".card", timeout=15000)
-        ok(page.locator(".hero h1").inner_text().strip() == "진안 구인·지원", "헤더 제목")
+        ok(page.locator(".hero h1").inner_text().strip() == "진안 구인·지원사업", "헤더 제목")
         ok(page.locator(".portal-link").get_attribute("href") == "https://jin-an.kr" and page.locator(".portal-link").is_visible(), "상단 진안 포털 링크")
         ok(page.locator(".tab").count() == 3, "탭 3개")
         ok(page.locator(".card").count() > 0, f"카드 {page.locator('.card').count()}장")
@@ -155,6 +155,34 @@ def check_ui():
         page.wait_for_timeout(450)
         ok(len(errors) == 0, f"모바일 콘솔 오류 0: {errors[:2]}")
         ctx.close()
+
+        # 헤더 이름 '진안 구인·지원사업' 폭별 한 줄·잘림·넘침 없음 (320/390/430/1280)
+        for w, h in ((320, 700), (430, 932), (1280, 800)):
+            ctx = b.new_context(viewport={"width": w, "height": h}, device_scale_factor=2, color_scheme="light", locale="ko-KR")
+            page = ctx.new_page()
+            page.goto(BASE + "/", wait_until="networkidle")
+            page.wait_for_selector(".card", timeout=15000)
+            info = page.evaluate("""() => {
+              const h1 = document.querySelector('.hero h1');
+              const chip = document.querySelector('.today-chip');
+              const rng = document.createRange(); rng.selectNodeContents(h1);
+              const rects = Array.from(rng.getClientRects()).filter(r => r.width > 0 && r.height > 0);
+              const hb = h1.getBoundingClientRect(), cb = chip.getBoundingClientRect();
+              return {text: h1.innerText.trim(), lines: rects.length, sw: h1.scrollWidth, cw: h1.clientWidth,
+                      h1Right: hb.right, chipLeft: cb.left, chipRight: cb.right, vw: innerWidth,
+                      over: document.documentElement.scrollWidth - innerWidth};
+            }""")
+            ok(info["text"] == "진안 구인·지원사업", f"[{w}] 헤더 이름")
+            ok(info["lines"] == 1, f"[{w}] 헤더 이름 한 줄 ({info['lines']}줄)")
+            ok(info["sw"] <= info["cw"] + 1, f"[{w}] 헤더 이름 잘림 없음 ({info['sw']}≤{info['cw']})")
+            ok(info["h1Right"] <= info["chipLeft"] - 2, f"[{w}] 헤더 이름·기준일 칩 안 겹침")
+            ok(info["chipRight"] <= info["vw"] + 0.5, f"[{w}] 기준일 칩 화면 안")
+            ok(info["over"] <= 0, f"[{w}] 가로 넘침 0px")
+            if w == 320:
+                page.screenshot(path=os.path.join(PREVIEW, "live_apply_header_320.png"))
+            if w == 430:
+                page.screenshot(path=os.path.join(PREVIEW, "live_apply_mobile_430.png"))
+            ctx.close()
 
         # 데스크톱 라이트
         ctx = b.new_context(viewport={"width": 1280, "height": 800}, device_scale_factor=2, color_scheme="light", locale="ko-KR")

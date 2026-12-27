@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""진안 구인·지원(apply.jin-an.kr) PWA 아이콘 5종을 Pillow로 직접 렌더링 (외부 이미지 API 사용 안 함).
+"""진안 구인·지원사업(apply.jin-an.kr) PWA 아이콘 5종을 Pillow로 직접 렌더링 (외부 이미지 API 사용 안 함).
 
 디자인: 로열 블루 그라데이션 위에 하얀 공고 카드 —
 파란 제목 줄 + 에메랄드 체크 배지(지원·모집), 마감을 알리는 코랄 점.

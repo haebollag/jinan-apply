@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-진안 구인·지원(apply.jin-an.kr) 자동 수집기 — 비용 0원 순수 Python.
+진안 구인·지원사업(apply.jin-an.kr) 자동 수집기 — 비용 0원 순수 Python.
 
 진안의 채용공고·지원사업 모집 공고를 하루 1회 읽어
   - data/items.json    : 실제로 지금 긁힌 구인·지원 공고 목록
