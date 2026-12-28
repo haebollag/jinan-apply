@@ -363,8 +363,8 @@ body.has-install-bar .wrap{padding-bottom:calc(92px + env(safe-area-inset-bottom
 
   <nav class="tabs-bar" id="tabs-bar" aria-label="분류">
     <div class="tabs" role="tablist">
-      <button class="tab" role="tab" data-tab="all" aria-selected="false">전체<span class="cnt"></span></button>
-      <button class="tab" role="tab" data-tab="job" aria-selected="true"><i class="dot job"></i>구인<span class="cnt"></span></button>
+      <button class="tab" role="tab" data-tab="all" aria-selected="true">전체<span class="cnt"></span></button>
+      <button class="tab" role="tab" data-tab="job" aria-selected="false"><i class="dot job"></i>구인<span class="cnt"></span></button>
       <button class="tab" role="tab" data-tab="support" aria-selected="false"><i class="dot sup"></i>지원·모집<span class="cnt"></span></button>
     </div>
   </nav>
@@ -428,7 +428,7 @@ body.has-install-bar .wrap{padding-bottom:calc(92px + env(safe-area-inset-bottom
 (() => {
   'use strict';
   const WD = ['일','월','화','수','목','금','토'];
-  const state = { tab: 'job', filter: 'open', items: [], meta: null, sources: null, today: '', openId: null, loaded: false, lastFocus: null };
+  const state = { tab: 'all', filter: 'open', items: [], meta: null, sources: null, today: '', openId: null, loaded: false, lastFocus: null };
 
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));

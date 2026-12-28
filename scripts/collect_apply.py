@@ -8,12 +8,13 @@
   - data/sources.json  : 기관별 성공/실패·건수·마지막 확인 시각
 을 만든다.
 
-수집 대상 (5곳)
+수집 대상 (6곳)
   1. 진안군청 채용공고        jinan.go.kr  BBS_0000054  ([진행중]/[종료], 게시기간=마감일)
   2. 진안군청 공지사항        jinan.go.kr  BBS_0000026  (채용/모집/입주/공모 키워드 필터)
-  3. 진안군자원봉사센터        jinancenter.co.kr  (채용/모집 글)
-  4. 진안군 청년센터 월랑 청년정책  jinanyouth.kr/program/policy
-  5. 고용24 진안군             work24.go.kr  (지역코드 52720)
+  3. 진안군청 고시공고(새올)   eminwon.jinan.go.kr  (채용·모집·공모·지원사업만, 입찰·공시송달·고시 등 노이즈 제외)
+  4. 진안군자원봉사센터        jinancenter.co.kr  (채용/모집 글)
+  5. 진안군 청년센터 월랑 청년정책  jinanyouth.kr/program/policy
+  6. 고용24 진안군             work24.go.kr  (지역코드 52720)
        - WORK24_API_KEY 가 있으면 공식 오픈 API(채용정보 목록)를 먼저 시도,
        - 없거나 실패하면 로그인 없이 열리는 공개 목록 페이지를 파싱,
        - 둘 다 막히면 지어내지 않고 sources.json 에 status="api_key_needed".
@@ -76,12 +77,26 @@ CENTER_BASE = "http://www.jinancenter.co.kr"
 YOUTH_BASE = "https://www.jinanyouth.kr"
 WORK24_BASE = "https://www.work24.go.kr"
 
+EMINWON_BASE = "https://eminwon.jinan.go.kr"
+EMINWON_ACTION = f"{EMINWON_BASE}/emwp/gov/mogaha/ntis/web/ofr/action/OfrAction.do"
+EMINWON_LIST_URL = (
+    f"{EMINWON_ACTION}?context=NTIS&homepage_pbs_yn=Y&jndinm=OfrNotAncmtEJB&list_gubun=A"
+    "&method=selectListOfrNotAncmt&methodnm=selectListOfrNotAncmtHomepage&subCheck=Y"
+)
+EMINWON_DETAIL_URL = (
+    f"{EMINWON_ACTION}?context=NTIS&homepage_pbs_yn=Y&jndinm=OfrNotAncmtEJB&list_gubun=A"
+    "&method=selectOfrNotAncmt&methodnm=selectOfrNotAncmtRegst&not_ancmt_mgt_no={mgt}&subCheck=Y"
+)
+EMINWON_LIST_PAGE_URL = EMINWON_LIST_URL + "&ofr_pageSize={size}&pageIndex={page}"
+
 # 기관 메타 (화면 하단 신뢰도 섹션 순서)
 SOURCE_META = [
     {"id": "jinan_gov_jobs", "name": "진안군청 채용공고", "short": "진안군청 채용공고",
      "url": f"{GOV_BASE}/board/list.jinan?boardId={GOV_JOBS_BOARD}&menuCd={GOV_JOBS_MENU}"},
     {"id": "jinan_gov_notice", "name": "진안군청 공지사항", "short": "진안군청 공지사항",
      "url": f"{GOV_BASE}/board/list.jinan?boardId={GOV_NOTICE_BOARD}&menuCd={GOV_NOTICE_MENU}"},
+    {"id": "jinan_gov_gosi", "name": "진안군청 고시공고(새올)", "short": "진안군청 고시공고",
+     "url": EMINWON_LIST_URL},
     {"id": "jinan_center", "name": "진안군자원봉사센터", "short": "진안군자원봉사센터",
      "url": f"{CENTER_BASE}/bbs/rwdboard"},
     {"id": "jinan_youth", "name": "진안군 청년센터 월랑", "short": "청년센터 월랑",
@@ -628,6 +643,7 @@ def collect_center():
 SOURCE_VIA = {
     "jinan_gov_jobs": ("진안군청 채용공고 게시판", "direct"),
     "jinan_gov_notice": ("진안군청 공지사항 게시판", "direct"),
+    "jinan_gov_gosi": ("진안군청 고시공고(새올)", "direct"),
     "jinan_center": ("진안군자원봉사센터 게시판", "direct"),
     "jinan_youth": ("청년센터 월랑", "curation"),
     "work24": ("고용24 (진안군)", "platform"),
@@ -635,6 +651,7 @@ SOURCE_VIA = {
 ISSUER_BASIS_BY_SOURCE = {
     "jinan_gov_jobs": "진안군청 채용공고 게시 부서",
     "jinan_gov_notice": "진안군청 공지사항 게시 부서",
+    "jinan_gov_gosi": "진안군 고시공고 게시 담당부서",
     "jinan_center": "게시판 기관",
     "work24": "고용24 채용공고 기업명",
 }
@@ -1114,11 +1131,220 @@ def collect_work24():
 
 
 # --------------------------------------------------------------------------- #
+# 6. 진안군청 고시공고 — 새올 이민원(eminwon.jinan.go.kr)
+# --------------------------------------------------------------------------- #
+# 공개 목록(OfrAction.do?method=selectListOfrNotAncmt)과 상세(selectOfrNotAncmt)를
+# 브라우저와 같은 헤더로 읽는다. 공공기관 방화벽이 비브라우저 요청을 막는 경우가 있어
+# 차단 문구가 오면 '0건'으로 속이지 않고 오류로 올린다.
+EMINWON_HEADERS = {
+    "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                   "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8",
+    "Referer": EMINWON_BASE + "/",
+}
+EMINWON_PAGE_SIZE = 50
+EMINWON_MAX_PAGES = 12          # 50건×12 = 600건 (최근 두 달 남짓)
+EMINWON_WINDOW_DAYS = 60        # 등록일 기준 최근 60일만
+
+# 구인·지원사업에 해당하는 제목만 (지원·공모·모집·채용·선정·장학·보조·협동조합·사회적경제·청년·교육 등)
+GOSI_POSITIVE = re.compile(
+    r"채용|구인|모집|공모|지원|보조|장학|협동조합|사회적\s*경제|사회연대경제|청년|"
+    r"교육|강사|위촉|참여자|일자리|창업|인턴|실습|훈련|연수|"
+    r"기간제|근로자|공무직|임기제|청원경찰|대체\s*인력|요원|코디네이터|관리인력|"
+    r"선발|선정\s*공고|선정\s*모집"
+)
+# 입찰·개찰·도로점용·분묘개장·공시송달·행정처분·고시(도시계획·개간 등)·입법예고·예산서 같은 노이즈
+GOSI_NEGATIVE = re.compile(
+    r"합격자|최종\s*합격|합격\s*발표|선발\s*결과|선정\s*결과|결과\s*(?:발표|공고)|심사\s*결과|심의\s*결과|채점\s*결과|발표|당첨|"
+    r"입찰|개찰|용역|구매|견적|계약|적격업체|공급\s*업체|납품|시공|매각|"
+    r"공시송달|행정처분|과태료|직권|등록말소|말소|폐업|영업신고|영업등록|처분|반송|무단전출|거주불명|최고\s*공고|"
+    r"출국금지|체납|독촉|고지서|납부|압류|"
+    r"도시계획|개간|지적재조사|지형도면|실시계획|관리계획|주택건설|사업계획\s*승인|지구단위|재건축|정비계획|개발행위|공람|"
+    r"입법예고|행정예고|조례|규칙|규정|예고|의견\s*수렴|의견청취|"
+    r"예산서|결산|추경|예산\s*편성|"
+    r"이동\s*중지|방역|가축|조류인플루엔자|아프리카돼지열병|산불|벌채|폭염|한파|대설|태풍|점검|단속|"
+    r"도로점용|분묘|점용|"
+    r"문화유산|금연구역|CCTV|"
+    r"수요\s*조사|상품권|기부|휴관|휴장|축제|송년|신년|크리스마스|"
+    r"지역보건의료계획|정원배정|전결처리|부의안건|사실조사|건축위원회|심의|심사위원회"
+)
+GOSI_JOB = re.compile(r"채용|구인|기간제|공무직|임기제|청원경찰|근로자|대체\s*인력|요원|코디네이터|관리인력")
+
+
+def _eminwon_get(url: str) -> str:
+    """새올 고시공고 페이지 — 브라우저에 가까운 헤더로 읽는다. 방화벽 차단은 오류로 올린다."""
+    last = None
+    for attempt in range(2):
+        try:
+            r = requests.get(url, headers=EMINWON_HEADERS, timeout=TIMEOUT)
+            r.raise_for_status()
+            txt = r.text
+            if ("Web firewall security policies" in txt or "공공SCP 보안 솔루션" in txt
+                    or "비정상적인 접근" in txt):
+                raise RuntimeError("새올(eminwon) 접근 차단(WAF) — 이 실행 환경 IP가 방화벽에 막힘")
+            return txt
+        except requests.RequestException as e:
+            last = e
+            if attempt == 0:
+                continue
+    raise last  # type: ignore[misc]
+
+
+def _eminwon_parse_list(html: str):
+    """목록 표의 각 행: 번호·고시공고번호·제목·담당부서·등록일·게재기간 (+행 onclick의 관리번호)."""
+    soup = BeautifulSoup(html, "html.parser")
+    rows, seen = [], set()
+    for tr in soup.find_all("tr"):
+        tds = tr.find_all("td", recursive=False)
+        if len(tds) < 7:
+            continue
+        mgt = ""
+        for td in tds:
+            m = re.search(r"searchDetail\('(\d+)'\)", td.get("onclick") or "")
+            if m:
+                mgt = m.group(1)
+                break
+        if not mgt or mgt in seen:
+            continue
+        seen.add(mgt)
+        rows.append({
+            "mgt": mgt,
+            "gno": collapse(tds[1].get_text(" ", strip=True)),
+            "title": collapse(tds[2].get_text(" ", strip=True)),
+            "dept": collapse(tds[3].get_text(" ", strip=True)),
+            "posted": collapse(tds[4].get_text(" ", strip=True)),
+            "period": collapse(tds[5].get_text(" ", strip=True)),
+        })
+    return rows
+
+
+def _eminwon_parse_detail(html: str):
+    """상세 페이지: 머리표(고시공고구분·번호·등록일·제목·담당부서) + 본문."""
+    sv = BeautifulSoup(html, "html.parser")
+    info = {}
+    for td in sv.find_all("td"):
+        t = collapse(td.get_text(" ", strip=True))
+        if t in ("고시공고구분", "고시공고번호", "등록일", "제목", "담당부서") and t not in info:
+            nxt = td.find_next_sibling("td")
+            if nxt:
+                info[t] = collapse(nxt.get_text(" ", strip=True))
+    body_raw = ""
+    body_td = sv.find("td", attrs={"style": re.compile(r"word-break\s*:\s*break-all", re.I)})
+    if body_td:
+        body_raw = body_td.get_text("\n", strip=True)
+    if not body_raw:
+        cand = max(sv.find_all("td"), key=lambda x: len(x.get_text(" ", strip=True)), default=None)
+        if cand:
+            body_raw = cand.get_text("\n", strip=True)
+    return info, body_raw
+
+
+def _eminwon_issuer(gno: str, dept: str):
+    """고시공고번호 앞머리(진안군 보건소·진안군 의회·진안군 ○○읍/면·진안군 농업기술센터)로 발행 기관을 가른다."""
+    g = collapse(gno)
+    m = re.match(r"^진안군\s+(보건소|의회|농업기술센터|[가-힣]{1,4}(?:읍|면))\s+(?:.*?\s+)?(?:고시|공고|입법예고|행정예고)", g)
+    org = f"진안군 {m.group(1)}" if m else "진안군청"
+    basis = f"진안군 고시공고 게시 담당부서: {dept}" if dept else "진안군 고시공고 게시 부서"
+    return org, basis
+
+
+def collect_eminwon():
+    items = []
+    cutoff = TODAY - timedelta(days=EMINWON_WINDOW_DAYS)
+    candidates, seen_mgt = [], set()
+    pages_read, scanned = 0, 0
+    for page in range(1, EMINWON_MAX_PAGES + 1):
+        html = _eminwon_get(EMINWON_LIST_PAGE_URL.format(size=EMINWON_PAGE_SIZE, page=page))
+        rows = _eminwon_parse_list(html)
+        if not rows:
+            break
+        pages_read += 1
+        oldest = None
+        for r in rows:
+            scanned += 1
+            pd = parse_ymd(r["posted"])
+            if pd and (oldest is None or pd < oldest):
+                oldest = pd
+            if pd and pd < cutoff:
+                continue
+            if r["mgt"] in seen_mgt:
+                continue
+            seen_mgt.add(r["mgt"])
+            t = r["title"]
+            if not GOSI_POSITIVE.search(t) or GOSI_NEGATIVE.search(t):
+                continue
+            candidates.append(r)
+        if (oldest and oldest < cutoff) or len(rows) < EMINWON_PAGE_SIZE:
+            break
+
+    def build(r):
+        url = EMINWON_DETAIL_URL.format(mgt=r["mgt"])
+        info, body_raw = {}, ""
+        try:
+            info, body_raw = _eminwon_parse_detail(_eminwon_get(url))
+        except Exception as e:
+            print(f"[eminwon] 상세 실패 {r['mgt']}: {e}", file=sys.stderr)
+        title = info.get("제목") or re.sub(r"\.\.\.$", "", r["title"]).strip()
+        title = collapse(title)
+        if not GOSI_POSITIVE.search(title) or GOSI_NEGATIVE.search(title):
+            return None
+        dept = info.get("담당부서") or r["dept"]
+        gno = info.get("고시공고번호") or r["gno"]
+        posted = parse_ymd(info.get("등록일") or "") or parse_ymd(r["posted"])
+        pm = re.search(r"(\d{4}-\d{2}-\d{2})\s*~\s*(\d{4}-\d{2}-\d{2})", r["period"] or "")
+        period_end = parse_ymd(pm.group(2)) if pm else None
+        body = collapse(body_raw)
+        deadline = extract_deadline(body_raw, posted)
+        basis = "접수·모집기간" if deadline else None
+        if deadline is None and period_end:
+            deadline = period_end
+            basis = "게재기간 종료"
+        itype = "job" if GOSI_JOB.search(title) else "support"
+        org, issuer_basis = _eminwon_issuer(gno, dept)
+        return {
+            "id": f"gov-gosi-{r['mgt']}",
+            "type": itype,
+            "title": title,
+            "deadline_basis": basis,
+            "org": org,
+            "dept": dept,
+            "issuer": org,
+            "issuer_dept": dept,
+            "issuer_status": "confirmed",
+            "issuer_basis": issuer_basis,
+            "category": "채용 공고" if itype == "job" else "공모·모집",
+            "summary": summarize_lines(body_raw, ["사업명", "사업기간", "사업규모", "지원내용", "접수", "모집", "채용",
+                                                   "인원", "근무", "문의", "대상", "기간"], 5, 260)
+                       or snippet(body, 140),
+            "detail": snippet(body, 900),
+            "location": "",
+            "salary": "",
+            "deadline": deadline.isoformat() if deadline else None,
+            "posted": posted.isoformat() if posted else None,
+            "phone": extract_phone(body),
+            "url": url,
+            "source_id": "jinan_gov_gosi",
+            "source_name": "진안군청 고시공고(새올)",
+            "raw_status": "",
+        }
+
+    with cf.ThreadPoolExecutor(max_workers=4) as ex:
+        for it in ex.map(build, candidates):
+            if it:
+                items.append(it)
+    items.sort(key=lambda x: int(x["id"].rsplit("-", 1)[1]))
+    note = f"최근 {EMINWON_WINDOW_DAYS}일 {pages_read}페이지({scanned}건) 중 채용·공모·모집 {len(items)}건"
+    return items, note
+
+
+# --------------------------------------------------------------------------- #
 # 합치기 · 중복 제거 · 저장
 # --------------------------------------------------------------------------- #
 def dedupe(items):
     """같은 공고가 여러 기관에 올라온 경우 우선순위 기관만 남긴다."""
-    prio = {"jinan_gov_jobs": 0, "jinan_gov_notice": 1, "work24": 2, "jinan_center": 3, "jinan_youth": 4}
+    prio = {"jinan_gov_jobs": 0, "jinan_gov_notice": 1, "jinan_gov_gosi": 2, "work24": 3,
+            "jinan_center": 4, "jinan_youth": 5}
     ordered = sorted(items, key=lambda x: prio.get(x["source_id"], 9))
     kept = []
     for it in ordered:
@@ -1243,6 +1469,18 @@ def main():
     except Exception as e:
         total_failed += 1
         sources.append({**src_meta("jinan_gov_notice"), "status": "error", "count": 0,
+                        "message": "접속/파싱 오류", "error": str(e)[:200]})
+        traceback.print_exc()
+
+    # 2-2. 군청 고시공고(새올)
+    try:
+        its, note = collect_eminwon()
+        items.extend(its)
+        sources.append({**src_meta("jinan_gov_gosi"), "status": "ok", "count": len(its),
+                        "message": note, "error": None})
+    except Exception as e:
+        total_failed += 1
+        sources.append({**src_meta("jinan_gov_gosi"), "status": "error", "count": 0,
                         "message": "접속/파싱 오류", "error": str(e)[:200]})
         traceback.print_exc()
 

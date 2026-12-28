@@ -69,10 +69,16 @@ def check_http():
        f"라이브 월랑 {len(youth)}건 주최 기관 분리·수집 경로 curation")
     ok(any(x.get("issuer_dept") for x in youth), "라이브 월랑 항목에 실제 부서(발행 기관) 분리")
     st, hd, body = http_get(BASE + "/sw.js")
-    ok(b"jinan-apply-v3" in body, "sw.js 캐시 v3")
+    ok(b"jinan-apply-v4" in body, "sw.js 캐시 v4")
     st, hd, body = http_get(BASE + "/data/sources.json")
     src = json.loads(body)
-    ok(st == 200 and len(src["sources"]) == 5, "sources.json 기관 5곳")
+    ok(st == 200 and len(src["sources"]) == 6, "sources.json 기관 6곳")
+    gosi = [s for s in src["sources"] if s["id"] == "jinan_gov_gosi"]
+    ok(bool(gosi) and gosi[0]["status"] == "ok" and gosi[0]["count"] > 0, "새올 고시공고 수집 성공")
+    gosi_items = [x for x in items["items"] if x["source_id"] == "jinan_gov_gosi"]
+    ok(len(gosi_items) > 0, f"고시공고 항목 {len(gosi_items)}건")
+    ok(any("상생장터" in x["title"] for x in gosi_items) and any("협력모델" in x["title"] for x in gosi_items),
+       "새올 34026(상생장터) · 34023(협력모델) 노출")
     ok(any(s["status"] == "ok" and s["count"] > 0 for s in src["sources"] if s["id"] == "work24"), "고용24 수집 성공")
     ok("no-store" in (hd.get("Cache-Control") or ""), f"sources.json no-store: {hd.get('Cache-Control')}")
     for p in ("manifest.json", "sw.js", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "favicon-32.png"):
@@ -96,9 +102,11 @@ def check_ui():
         ok(page.locator(".hero h1").inner_text().strip() == "진안 구인·지원사업", "헤더 제목")
         ok(page.locator(".portal-link").get_attribute("href") == "https://jin-an.kr" and page.locator(".portal-link").is_visible(), "상단 진안 포털 링크")
         ok(page.locator(".tab").count() == 3, "탭 3개")
+        ok(page.locator(".tab[data-tab=all]").get_attribute("aria-selected") == "true", "기본 탭 = 전체")
+        ok(page.locator(".tab[data-tab=job]").get_attribute("aria-selected") == "false", "구인 탭은 기본 아님")
         ok(page.locator(".card").count() > 0, f"카드 {page.locator('.card').count()}장")
         ok(page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth") <= 0, "모바일 가로 넘침 0px")
-        ok(page.locator(".src").count() == 5 and page.locator(".src-status.ok").count() >= 4, "수집 현황 5기관 ✓")
+        ok(page.locator(".src").count() == 6 and page.locator(".src-status.ok").count() >= 5, "수집 현황 6기관 ✓")
         ok("region=52720" in page.locator("#work24-link").get_attribute("href"), "고용24 진안군 검색 버튼")
         page.screenshot(path=os.path.join(PREVIEW, "live_apply_mobile.png"))
 

@@ -4,7 +4,7 @@
 검증 항목
   · 데이터: items.json(실제 공고·마감일·상태·링크·중복), sources.json(기관별 상태·마지막 확인)
   · 390×844 라이트/다크, 1280×800: 가로 넘침 0px, 콘솔/페이지 오류 0
-  · 기본 탭 = 구인, 기본 필터 = 진행 중만, D-day 마감순 정렬, 요약 배지(진행 중/마감 임박)
+  · 기본 탭 = 전체, 기본 필터 = 진행 중만, D-day 마감순 정렬, 요약 배지(진행 중/마감 임박)
   · 탭 전환(전체/구인/지원·모집) · 진행 중만 ↔ 마감 포함(마감 건 아래로 흐리게)
   · 카드 클릭 → 상세 바텀시트(모바일)/모달(PC), 원문 보기·문의 전화·링크 공유·#item=<id>
   · 하단 신뢰도 섹션(기관별 ✓ 성공/⚠ 상태, 고용24 진안군 전체 검색 버튼)
@@ -141,9 +141,9 @@ def check_data():
 
     print("== 2. sources.json 점검")
     srcs = SOURCES["sources"]
-    t.ok(len(srcs) == 5, "수집 기관 5곳")
+    t.ok(len(srcs) == 6, "수집 기관 6곳")
     names = [s["name"] for s in srcs]
-    for nm in ("진안군청 채용공고", "진안군청 공지사항", "진안군자원봉사센터", "진안군 청년센터 월랑", "고용24 (진안군)"):
+    for nm in ("진안군청 채용공고", "진안군청 공지사항", "진안군청 고시공고(새올)", "진안군자원봉사센터", "진안군 청년센터 월랑", "고용24 (진안군)"):
         t.ok(any(nm in n for n in names), f"기관 이름: {nm}")
     for s in srcs:
         t.ok(s["status"] in ("ok", "error", "api_key_needed"), f"status 값: {s['id']}")
@@ -195,7 +195,8 @@ def check_mobile(browser):
     tabs = page.locator(".tab")
     t.ok(tabs.count() == 3, "탭 3개")
     t.ok(tabs.nth(0).get_attribute("data-tab") == "all" and "전체" in tabs.nth(0).inner_text(), "탭 전체")
-    t.ok(tabs.nth(1).get_attribute("aria-selected") == "true", "기본 탭 = 구인")
+    t.ok(tabs.nth(0).get_attribute("aria-selected") == "true", "기본 탭 = 전체")
+    t.ok(tabs.nth(1).get_attribute("aria-selected") == "false", "구인 탭은 기본 아님")
     t.ok("구인" in tabs.nth(1).inner_text(), "탭 구인")
     t.ok("지원·모집" in tabs.nth(2).inner_text(), "탭 지원·모집")
     t.ok(page.locator(".fchip[data-filter=open]").get_attribute("aria-pressed") == "true", "기본 필터 진행 중만")
@@ -206,12 +207,12 @@ def check_mobile(browser):
     # 요약 배지
     t.ok("진행 중" in page.locator("#summary").inner_text(), "요약: 진행 중")
     t.ok("마감 임박" in page.locator("#summary").inner_text(), "요약: 마감 임박")
-    t.ok(page.locator("#sum-always-box").is_hidden(), "구인 탭(상시 0건)에서는 상시·연중 칩 숨김")
+    t.ok(page.locator("#sum-always-box").is_visible(), "전체 탭(상시 건 있음)에서는 상시·연중 칩 표시")
     cards = page.locator(".card")
     n_job = cards.count()
     t.ok(n_job > 0, "기본 탭 카드 있음")
     types = page.eval_on_selector_all(".card", "els => els.map(e => e.dataset.type)")
-    t.ok(all(x == "job" for x in types), "기본 탭 카드는 모두 구인")
+    t.ok("job" in types and "support" in types, "기본 탭(전체) 카드는 구인+지원 혼합")
     t.ok(page.locator(".card.is-closed").count() == 0, "진행 중만: 마감 카드 없음")
     open_n = int(page.locator("#sum-open").inner_text())
     urgent_n = int(page.locator("#sum-urgent").inner_text())
@@ -232,7 +233,7 @@ def check_mobile(browser):
     }""")
     t.ok(box["right"] < 24 and box["top"] < 30, "D-day 배지가 카드 오른쪽 위에 있음")
     # 카드 구성: 구인 배지 + 기관 + 칩 + 하단 마감일
-    t.ok(page.locator(".card .badge.job").count() == n_job, "모든 카드에 구인 배지")
+    t.ok(page.locator(".card .badge.job").count() == types.count("job") and page.locator(".card .badge.support").count() == types.count("support"), "카드 종류별 배지 수 일치")
     t.ok(page.locator(".card .card-foot .dl").count() == n_job, "모든 카드에 하단 마감일")
     t.ok(page.locator(".card .card-chips").count() == n_job, "모든 카드에 핵심 칩 줄")
     t.ok(page.locator(".card .card-org").count() >= n_job - 1, "기관·부서 줄")
@@ -398,8 +399,8 @@ def check_mobile(browser):
     # 신뢰도 섹션
     trust = page.locator(".trust").inner_text()
     t.ok("수집 현황" in trust and "마지막 확인" in trust, "하단 수집 현황·마지막 확인")
-    t.ok(page.locator(".src").count() == 5, "기관별 5줄")
-    t.ok(page.locator(".src-status.ok").count() == 5, "기관별 ✓ 성공 N건")
+    t.ok(page.locator(".src").count() == 6, "기관별 6줄")
+    t.ok(page.locator(".src-status.ok").count() == 6, "기관별 ✓ 성공 N건")
     t.ok("진행 중" in page.locator(".src").first.inner_text(), "기관별 건수 설명")
     btn = page.locator("#work24-link")
     t.ok("고용24 진안군 전체 검색" in btn.inner_text() and "region=52720" in btn.get_attribute("href"), "고용24 전체 검색 버튼")
