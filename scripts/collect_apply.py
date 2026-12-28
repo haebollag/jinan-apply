@@ -1152,7 +1152,7 @@ GOSI_POSITIVE = re.compile(
     r"채용|구인|모집|공모|지원|보조|장학|협동조합|사회적\s*경제|사회연대경제|청년|"
     r"교육|강사|위촉|참여자|일자리|창업|인턴|실습|훈련|연수|"
     r"기간제|근로자|공무직|임기제|청원경찰|대체\s*인력|요원|코디네이터|관리인력|"
-    r"선발|선정\s*공고|선정\s*모집"
+    r"사업시행\s*계획\s*공고|선발|선정\s*공고|선정\s*모집"
 )
 # 입찰·개찰·도로점용·분묘개장·공시송달·행정처분·고시(도시계획·개간 등)·입법예고·예산서 같은 노이즈
 GOSI_NEGATIVE = re.compile(
@@ -1161,6 +1161,7 @@ GOSI_NEGATIVE = re.compile(
     r"공시송달|행정처분|과태료|직권|등록말소|말소|폐업|영업신고|영업등록|처분|반송|무단전출|거주불명|최고\s*공고|"
     r"출국금지|체납|독촉|고지서|납부|압류|"
     r"도시계획|개간|지적재조사|지형도면|실시계획|관리계획|주택건설|사업계획\s*승인|지구단위|재건축|정비계획|개발행위|공람|"
+    r"기초생활거점|농촌중심지|취약지역|"
     r"입법예고|행정예고|조례|규칙|규정|예고|의견\s*수렴|의견청취|"
     r"예산서|결산|추경|예산\s*편성|"
     r"이동\s*중지|방역|가축|조류인플루엔자|아프리카돼지열병|산불|벌채|폭염|한파|대설|태풍|점검|단속|"
@@ -1172,12 +1173,12 @@ GOSI_NEGATIVE = re.compile(
 GOSI_JOB = re.compile(r"채용|구인|기간제|공무직|임기제|청원경찰|근로자|대체\s*인력|요원|코디네이터|관리인력")
 
 
-def _eminwon_get(url: str) -> str:
+def _eminwon_get(url: str, timeout: int = TIMEOUT, attempts: int = 2) -> str:
     """새올 고시공고 페이지 — 브라우저에 가까운 헤더로 읽는다. 방화벽 차단은 오류로 올린다."""
     last = None
-    for attempt in range(2):
+    for attempt in range(attempts):
         try:
-            r = requests.get(url, headers=EMINWON_HEADERS, timeout=TIMEOUT)
+            r = requests.get(url, headers=EMINWON_HEADERS, timeout=timeout)
             r.raise_for_status()
             txt = r.text
             if ("Web firewall security policies" in txt or "공공SCP 보안 솔루션" in txt
@@ -1186,7 +1187,7 @@ def _eminwon_get(url: str) -> str:
             return txt
         except requests.RequestException as e:
             last = e
-            if attempt == 0:
+            if attempt < attempts - 1:
                 continue
     raise last  # type: ignore[misc]
 
@@ -1249,13 +1250,18 @@ def _eminwon_issuer(gno: str, dept: str):
     return org, basis
 
 
-def collect_eminwon():
+def _collect_eminwon_direct():
     items = []
     cutoff = TODAY - timedelta(days=EMINWON_WINDOW_DAYS)
     candidates, seen_mgt = [], set()
     pages_read, scanned = 0, 0
     for page in range(1, EMINWON_MAX_PAGES + 1):
-        html = _eminwon_get(EMINWON_LIST_PAGE_URL.format(size=EMINWON_PAGE_SIZE, page=page))
+        # 첫 페이지는 짧은 타임아웃·1회로 시도: GitHub Actions 등 해외 IP에서 방화벽에 막히면 빨리 포기하고 색인 경로로
+        if page == 1:
+            html = _eminwon_get(EMINWON_LIST_PAGE_URL.format(size=EMINWON_PAGE_SIZE, page=page),
+                                timeout=12, attempts=1)
+        else:
+            html = _eminwon_get(EMINWON_LIST_PAGE_URL.format(size=EMINWON_PAGE_SIZE, page=page))
         rows = _eminwon_parse_list(html)
         if not rows:
             break
@@ -1338,6 +1344,167 @@ def collect_eminwon():
     return items, note
 
 
+# --- 대안 경로: 공공친구(koreanews.kr) 공개 색인 ---------------------------------
+# GitHub Actions(해외 IP)에서 eminwon.jinan.go.kr 은 TCP 연결부터 타임아웃된다(2026-12-28 확인).
+# 공공친구는 지자체 고시공고(새올)를 공개 색인(sitemap.xml · /post/saeol_52720:{관리번호})으로
+# 보여 주며, robots.txt 는 /list? · /news? 만 막고 sitemap 과 /post/ 는 허용한다.
+# 여기서는 sitemap 과 게시물 페이지만 읽어 제목·신청기간·요약을 얻고, 원문 링크(eminwon)는 그대로 붙인다.
+KOREANEWS_BASE = "https://koreanews.kr"
+KOREANEWS_SITEMAP = f"{KOREANEWS_BASE}/sitemap.xml"
+KOREANEWS_POST = f"{KOREANEWS_BASE}/post/saeol_52720:{{mgt}}"   # 52720 = 진안군 지역코드
+KOREANEWS_HEADERS = {
+    "User-Agent": EMINWON_HEADERS["User-Agent"],
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8",
+}
+
+
+def _koreanews_get(url: str) -> str:
+    r = requests.get(url, headers=KOREANEWS_HEADERS, timeout=TIMEOUT)
+    r.raise_for_status()
+    return r.text
+
+
+def _koreanews_parse_post(html: str, mgt: str):
+    soup = BeautifulSoup(html, "html.parser")
+    ld = {}
+    for sc in soup.find_all("script", attrs={"type": "application/ld+json"}):
+        try:
+            d = json.loads(sc.string or sc.get_text())
+        except Exception:
+            continue
+        if isinstance(d, dict) and d.get("@type") == "GovernmentService":
+            ld = d
+            break
+    if not ld:
+        return None
+    title = collapse(ld.get("name") or "")
+    posted = parse_ymd((ld.get("datePublished") or "")[:10])
+    valid_through = parse_ymd((ld.get("validThrough") or "")[:10])
+    lead_el = soup.select_one("p.lead")
+    lead = collapse(lead_el.get_text(" ", strip=True)) if lead_el else collapse(ld.get("description") or "")
+    facts = {}
+    dl = soup.select_one("dl.facts")
+    if dl:
+        for dt in dl.find_all("dt"):
+            dd = dt.find_next_sibling("dd")
+            if dd is None:
+                continue
+            clone = BeautifulSoup(str(dd), "html.parser")
+            for t in clone.select(".muted, a.maplink, .dbar, b"):
+                t.decompose()
+            lab = collapse(dt.get_text(" ", strip=True))
+            val = collapse(clone.get_text(" ", strip=True))
+            if lab and val and lab not in facts:
+                facts[lab] = val
+    same = (ld.get("sameAs") or "").strip()
+    return {"mgt": mgt, "title": title, "posted": posted, "valid_through": valid_through,
+            "lead": lead, "facts": facts, "same": same or EMINWON_DETAIL_URL.format(mgt=mgt)}
+
+
+def _collect_eminwon_koreanews():
+    sm = _koreanews_get(KOREANEWS_SITEMAP)
+    mgts = sorted({int(x) for x in re.findall(r"/post/saeol_52720:(\d+)", sm)})
+    if not mgts:
+        raise RuntimeError("공공친구 sitemap에서 진안군(saeol_52720) 고시공고를 찾지 못함")
+    cutoff = TODAY - timedelta(days=EMINWON_WINDOW_DAYS)
+
+    def build(mgt):
+        html = _koreanews_get(KOREANEWS_POST.format(mgt=mgt))
+        p = _koreanews_parse_post(html, str(mgt))
+        if not p:
+            return None
+        title = p["title"]
+        if not title or not GOSI_POSITIVE.search(title) or GOSI_NEGATIVE.search(title):
+            return None
+        posted = p["posted"]
+        if posted and posted < cutoff:
+            return None
+        facts = p["facts"]
+        deadline, basis = None, None
+        if p["valid_through"]:
+            deadline, basis = p["valid_through"], "신청·접수기간"
+        elif facts.get("신청"):
+            ds = _dates_in(facts["신청"], posted or TODAY)
+            if len(ds) >= 2:
+                deadline, basis = ds[-1][1], "신청·접수기간"
+        itype = "job" if GOSI_JOB.search(title) else "support"
+        lead = p["lead"]
+        parts = [lead] if lead else []
+        for lab in ("대상", "지원", "사업 기간", "장소", "신청", "문의", "비용"):
+            v = facts.get(lab)
+            if v:
+                parts.append(f"{lab}: {v}")
+        detail = snippet(" · ".join(x for x in parts if x), 900)
+        sparts = [lead] if lead else []
+        for lab in ("대상", "지원", "신청"):
+            if facts.get(lab):
+                sparts.append(f"{lab}: {facts[lab]}")
+        summary = snippet(" · ".join(x for x in sparts if x), 260) or snippet(detail, 140)
+        sms = facts.get("문의") or ""
+        phone = extract_phone(sms)
+        if not phone:
+            m = re.search(r"(?<!\d)(\d{3})-(\d{4})(?!\d)", sms)
+            if m:
+                phone = f"063-{m.group(1)}-{m.group(2)}"
+        return {
+            "id": f"gov-gosi-{mgt}",
+            "type": itype,
+            "title": title,
+            "deadline_basis": basis,
+            "org": "진안군청",
+            "dept": "",
+            "issuer": "진안군청",
+            "issuer_dept": "",
+            "issuer_status": "confirmed",
+            "issuer_basis": "공공친구(koreanews.kr) 진안군 고시공고(새올) 공개 색인 · 원문 링크: eminwon.jinan.go.kr",
+            "category": "채용 공고" if itype == "job" else "공모·모집",
+            "summary": summary,
+            "detail": detail,
+            "location": (facts.get("장소") or "") if itype == "job" else "",
+            "salary": "",
+            "deadline": deadline.isoformat() if deadline else None,
+            "posted": posted.isoformat() if posted else None,
+            "phone": phone,
+            "url": p["same"],
+            "source_id": "jinan_gov_gosi",
+            "source_name": "진안군청 고시공고(새올)",
+            "source_via": "진안군청 고시공고(새올) · 공공친구(koreanews.kr) 색인 경유",
+            "summary_source": "공공친구(koreanews.kr) 요약 — 원문과 다를 수 있음",
+            "index_url": KOREANEWS_POST.format(mgt=mgt),
+            "raw_status": "",
+        }
+
+    items = []
+    with cf.ThreadPoolExecutor(max_workers=4) as ex:
+        futs = [ex.submit(build, m) for m in mgts]
+        for f in cf.as_completed(futs):
+            try:
+                it = f.result()
+            except Exception:
+                traceback.print_exc()
+                it = None
+            if it:
+                items.append(it)
+    items.sort(key=lambda x: int(x["id"].rsplit("-", 1)[1]))
+    if not items:
+        raise RuntimeError("공공친구 색인에서도 채용·공모·모집 공고를 찾지 못함")
+    note = f"새올 직접 접속 불가 → 공공친구(koreanews.kr) 색인 {len(mgts)}건 중 {len(items)}건"
+    return items, note, "koreanews"
+
+
+def collect_eminwon():
+    """새올 고시공고: 직접 접속을 먼저 시도하고, 막히면(해외 IP 타임아웃·WAF) 공공친구 공개 색인으로."""
+    try:
+        items, note = _collect_eminwon_direct()
+        if items:
+            return items, note, "eminwon"
+        raise RuntimeError("새올 목록에서 관련 공고 0건")
+    except Exception as e:
+        print(f"[eminwon] 새올 직접 접속 실패 → 공공친구(koreanews.kr) 색인으로 전환: {e}", file=sys.stderr)
+    return _collect_eminwon_koreanews()
+
+
 # --------------------------------------------------------------------------- #
 # 합치기 · 중복 제거 · 저장
 # --------------------------------------------------------------------------- #
@@ -1350,13 +1517,22 @@ def dedupe(items):
     for it in ordered:
         dup = False
         for k in kept:
-            if k["type"] != it["type"] or k["source_id"] == it["source_id"]:
+            if k["type"] != it["type"]:
+                continue
+            same_src = k["source_id"] == it["source_id"]
+            if same_src and it["source_id"] != "jinan_gov_gosi":
                 continue
             nt, nk = norm_title(it["title"]), norm_title(k["title"])
             if not nt or not nk:
                 continue
-            # 완전히 같은 제목이거나, 길이 차이가 크지 않으면서 닮았으면 같은 공고
             r = difflib.SequenceMatcher(None, nt, nk).ratio()
+            if same_src:
+                # 고시공고 안에서는 재게시(수정)처럼 거의 같은 제목만 합친다 (다른 직종·다른 공고는 유지)
+                if r >= 0.95:
+                    dup = True
+                    break
+                continue
+            # 완전히 같은 제목이거나, 길이 차이가 크지 않으면서 닮았으면 같은 공고
             if r >= 0.82 or (r >= 0.7 and (nt in nk or nk in nt)) or (
                     r >= 0.72 and it.get("deadline") and it.get("deadline") == k.get("deadline")):
                 # 같은 기관이거나 같은 마감일/제목일 때만 (다른 회사 동일 제목 방지)
@@ -1474,10 +1650,10 @@ def main():
 
     # 2-2. 군청 고시공고(새올)
     try:
-        its, note = collect_eminwon()
+        its, note, method = collect_eminwon()
         items.extend(its)
         sources.append({**src_meta("jinan_gov_gosi"), "status": "ok", "count": len(its),
-                        "message": note, "error": None})
+                        "message": note, "error": None, "method": method})
     except Exception as e:
         total_failed += 1
         sources.append({**src_meta("jinan_gov_gosi"), "status": "error", "count": 0,
