@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-28T17:11:30+09:00",
- "generated_label": "2026-12-28 17:11 KST",
+ "generated_at": "2026-12-29T09:22:33+09:00",
+ "generated_label": "2026-12-29 09:22 KST",
  "work24_search_url": "https://www.work24.go.kr/wk/a/b/1200/retriveDtlEmpSrchList.do?region=52720&webIsOut=region",
  "sources": [
   {
@@ -17,7 +17,7 @@
    "always": 0,
    "budget": 0,
    "unknown": 0,
-   "checked_at": "2026-12-28 17:11"
+   "checked_at": "2026-12-29 09:22"
   },
   {
    "id": "jinan_gov_notice",
@@ -26,14 +26,14 @@
    "url": "https://www.jinan.go.kr/board/list.jinan?boardId=BBS_0000026&menuCd=DOM_000000107001001000",
    "status": "ok",
    "count": 11,
-   "message": "진행 중 5건 · 일정 확인 2건 · 마감 6건",
+   "message": "진행 중 6건 · 일정 확인 2건 · 마감 5건",
    "error": null,
-   "active": 5,
-   "closed": 6,
+   "active": 6,
+   "closed": 5,
    "always": 0,
    "budget": 0,
    "unknown": 2,
-   "checked_at": "2026-12-28 17:11"
+   "checked_at": "2026-12-29 09:22"
   },
   {
    "id": "jinan_gov_gosi",
@@ -41,16 +41,16 @@
    "short": "진안군청 고시공고",
    "url": "https://eminwon.jinan.go.kr/emwp/gov/mogaha/ntis/web/ofr/action/OfrAction.do?context=NTIS&homepage_pbs_yn=Y&jndinm=OfrNotAncmtEJB&list_gubun=A&method=selectListOfrNotAncmt&methodnm=selectListOfrNotAncmtHomepage&subCheck=Y",
    "status": "ok",
-   "count": 16,
-   "message": "진행 중 16건 · 일정 확인 3건",
+   "count": 11,
+   "message": "진행 중 11건 · 일정 확인 3건",
    "error": null,
    "method": "koreanews",
-   "active": 16,
+   "active": 11,
    "closed": 0,
    "always": 0,
    "budget": 0,
    "unknown": 3,
-   "checked_at": "2026-12-28 17:11"
+   "checked_at": "2026-12-29 09:22"
   },
   {
    "id": "jinan_center",
@@ -66,7 +66,7 @@
    "always": 0,
    "budget": 0,
    "unknown": 0,
-   "checked_at": "2026-12-28 17:11"
+   "checked_at": "2026-12-29 09:22"
   },
   {
    "id": "jinan_youth",
@@ -82,7 +82,7 @@
    "always": 5,
    "budget": 1,
    "unknown": 42,
-   "checked_at": "2026-12-28 17:11"
+   "checked_at": "2026-12-29 09:22"
   },
   {
    "id": "work24",
@@ -90,19 +90,19 @@
    "short": "고용24",
    "url": "https://www.work24.go.kr/wk/a/b/1200/retriveDtlEmpSrchList.do?region=52720&webIsOut=region",
    "status": "ok",
-   "count": 68,
-   "message": "진행 중 68건",
+   "count": 62,
+   "message": "진행 중 62건",
    "error": null,
    "method": "html",
-   "active": 68,
+   "active": 62,
    "closed": 0,
    "always": 0,
    "budget": 0,
    "unknown": 0,
-   "checked_at": "2026-12-28 17:11"
+   "checked_at": "2026-12-29 09:22"
   }
  ],
- "total": 162,
+ "total": 151,
  "ok_count": 6,
  "error_count": 0
 }
