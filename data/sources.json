@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-30T09:19:07+09:00",
- "generated_label": "2026-12-30 09:19 KST",
+ "generated_at": "2026-12-30T13:09:09+09:00",
+ "generated_label": "2026-12-30 13:09 KST",
  "work24_search_url": "https://www.work24.go.kr/wk/a/b/1200/retriveDtlEmpSrchList.do?region=52720&webIsOut=region",
  "sources": [
   {
@@ -17,7 +17,7 @@
    "always": 0,
    "budget": 0,
    "unknown": 0,
-   "checked_at": "2026-12-30 09:19"
+   "checked_at": "2026-12-30 13:09"
   },
   {
    "id": "jinan_gov_notice",
@@ -33,7 +33,7 @@
    "always": 0,
    "budget": 0,
    "unknown": 3,
-   "checked_at": "2026-12-30 09:19"
+   "checked_at": "2026-12-30 13:09"
   },
   {
    "id": "jinan_gov_gosi",
@@ -41,16 +41,16 @@
    "short": "진안군청 고시공고",
    "url": "https://eminwon.jinan.go.kr/emwp/gov/mogaha/ntis/web/ofr/action/OfrAction.do?context=NTIS&homepage_pbs_yn=Y&jndinm=OfrNotAncmtEJB&list_gubun=A&method=selectListOfrNotAncmt&methodnm=selectListOfrNotAncmtHomepage&subCheck=Y",
    "status": "ok",
-   "count": 10,
-   "message": "진행 중 10건 · 일정 확인 3건",
+   "count": 11,
+   "message": "진행 중 11건 · 일정 확인 4건",
    "error": null,
    "method": "koreanews",
-   "active": 10,
+   "active": 11,
    "closed": 0,
    "always": 0,
    "budget": 0,
-   "unknown": 3,
-   "checked_at": "2026-12-30 09:19"
+   "unknown": 4,
+   "checked_at": "2026-12-30 13:09"
   },
   {
    "id": "jinan_center",
@@ -66,7 +66,7 @@
    "always": 0,
    "budget": 0,
    "unknown": 0,
-   "checked_at": "2026-12-30 09:19"
+   "checked_at": "2026-12-30 13:09"
   },
   {
    "id": "jinan_youth",
@@ -82,7 +82,7 @@
    "always": 5,
    "budget": 1,
    "unknown": 42,
-   "checked_at": "2026-12-30 09:19"
+   "checked_at": "2026-12-30 13:09"
   },
   {
    "id": "work24",
@@ -99,10 +99,10 @@
    "always": 0,
    "budget": 0,
    "unknown": 0,
-   "checked_at": "2026-12-30 09:19"
+   "checked_at": "2026-12-30 13:09"
   }
  ],
- "total": 152,
+ "total": 153,
  "ok_count": 6,
  "error_count": 0
 }
