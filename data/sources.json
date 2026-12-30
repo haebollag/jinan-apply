@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-29T17:10:32+09:00",
- "generated_label": "2026-12-29 17:10 KST",
+ "generated_at": "2026-12-30T09:19:07+09:00",
+ "generated_label": "2026-12-30 09:19 KST",
  "work24_search_url": "https://www.work24.go.kr/wk/a/b/1200/retriveDtlEmpSrchList.do?region=52720&webIsOut=region",
  "sources": [
   {
@@ -10,14 +10,14 @@
    "url": "https://www.jinan.go.kr/board/list.jinan?boardId=BBS_0000054&menuCd=DOM_000000107001003000",
    "status": "ok",
    "count": 7,
-   "message": "진행 중 1건 · 마감 6건",
+   "message": "수집 7건 (지금 진행 중인 공고 없음) · 마감 7건",
    "error": null,
-   "active": 1,
-   "closed": 6,
+   "active": 0,
+   "closed": 7,
    "always": 0,
    "budget": 0,
    "unknown": 0,
-   "checked_at": "2026-12-29 17:10"
+   "checked_at": "2026-12-30 09:19"
   },
   {
    "id": "jinan_gov_notice",
@@ -25,15 +25,15 @@
    "short": "진안군청 공지사항",
    "url": "https://www.jinan.go.kr/board/list.jinan?boardId=BBS_0000026&menuCd=DOM_000000107001001000",
    "status": "ok",
-   "count": 12,
-   "message": "진행 중 7건 · 일정 확인 3건 · 마감 5건",
+   "count": 11,
+   "message": "진행 중 6건 · 일정 확인 3건 · 마감 5건",
    "error": null,
-   "active": 7,
+   "active": 6,
    "closed": 5,
    "always": 0,
    "budget": 0,
    "unknown": 3,
-   "checked_at": "2026-12-29 17:10"
+   "checked_at": "2026-12-30 09:19"
   },
   {
    "id": "jinan_gov_gosi",
@@ -41,16 +41,16 @@
    "short": "진안군청 고시공고",
    "url": "https://eminwon.jinan.go.kr/emwp/gov/mogaha/ntis/web/ofr/action/OfrAction.do?context=NTIS&homepage_pbs_yn=Y&jndinm=OfrNotAncmtEJB&list_gubun=A&method=selectListOfrNotAncmt&methodnm=selectListOfrNotAncmtHomepage&subCheck=Y",
    "status": "ok",
-   "count": 12,
-   "message": "진행 중 12건 · 일정 확인 3건",
+   "count": 10,
+   "message": "진행 중 10건 · 일정 확인 3건",
    "error": null,
    "method": "koreanews",
-   "active": 12,
+   "active": 10,
    "closed": 0,
    "always": 0,
    "budget": 0,
    "unknown": 3,
-   "checked_at": "2026-12-29 17:10"
+   "checked_at": "2026-12-30 09:19"
   },
   {
    "id": "jinan_center",
@@ -66,7 +66,7 @@
    "always": 0,
    "budget": 0,
    "unknown": 0,
-   "checked_at": "2026-12-29 17:10"
+   "checked_at": "2026-12-30 09:19"
   },
   {
    "id": "jinan_youth",
@@ -82,7 +82,7 @@
    "always": 5,
    "budget": 1,
    "unknown": 42,
-   "checked_at": "2026-12-29 17:10"
+   "checked_at": "2026-12-30 09:19"
   },
   {
    "id": "work24",
@@ -90,19 +90,19 @@
    "short": "고용24",
    "url": "https://www.work24.go.kr/wk/a/b/1200/retriveDtlEmpSrchList.do?region=52720&webIsOut=region",
    "status": "ok",
-   "count": 66,
-   "message": "진행 중 66건",
+   "count": 64,
+   "message": "진행 중 64건",
    "error": null,
    "method": "html",
-   "active": 66,
+   "active": 64,
    "closed": 0,
    "always": 0,
    "budget": 0,
    "unknown": 0,
-   "checked_at": "2026-12-29 17:10"
+   "checked_at": "2026-12-30 09:19"
   }
  ],
- "total": 157,
+ "total": 152,
  "ok_count": 6,
  "error_count": 0
 }
