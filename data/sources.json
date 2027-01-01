@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-31T17:10:10+09:00",
- "generated_label": "2026-12-31 17:10 KST",
+ "generated_at": "2027-01-01T09:20:58+09:00",
+ "generated_label": "2027-01-01 09:20 KST",
  "work24_search_url": "https://www.work24.go.kr/wk/a/b/1200/retriveDtlEmpSrchList.do?region=52720&webIsOut=region",
  "sources": [
   {
@@ -17,7 +17,7 @@
    "always": 0,
    "budget": 0,
    "unknown": 0,
-   "checked_at": "2026-12-31 17:10"
+   "checked_at": "2027-01-01 09:20"
   },
   {
    "id": "jinan_gov_notice",
@@ -26,14 +26,14 @@
    "url": "https://www.jinan.go.kr/board/list.jinan?boardId=BBS_0000026&menuCd=DOM_000000107001001000",
    "status": "ok",
    "count": 11,
-   "message": "진행 중 6건 · 일정 확인 3건 · 마감 5건",
+   "message": "진행 중 5건 · 일정 확인 3건 · 마감 6건",
    "error": null,
-   "active": 6,
-   "closed": 5,
+   "active": 5,
+   "closed": 6,
    "always": 0,
    "budget": 0,
    "unknown": 3,
-   "checked_at": "2026-12-31 17:10"
+   "checked_at": "2027-01-01 09:20"
   },
   {
    "id": "jinan_gov_gosi",
@@ -41,16 +41,16 @@
    "short": "진안군청 고시공고",
    "url": "https://eminwon.jinan.go.kr/emwp/gov/mogaha/ntis/web/ofr/action/OfrAction.do?context=NTIS&homepage_pbs_yn=Y&jndinm=OfrNotAncmtEJB&list_gubun=A&method=selectListOfrNotAncmt&methodnm=selectListOfrNotAncmtHomepage&subCheck=Y",
    "status": "ok",
-   "count": 15,
-   "message": "진행 중 15건 · 일정 확인 5건",
+   "count": 12,
+   "message": "진행 중 12건 · 일정 확인 5건",
    "error": null,
    "method": "koreanews",
-   "active": 15,
+   "active": 12,
    "closed": 0,
    "always": 0,
    "budget": 0,
    "unknown": 5,
-   "checked_at": "2026-12-31 17:10"
+   "checked_at": "2027-01-01 09:20"
   },
   {
    "id": "jinan_center",
@@ -66,7 +66,7 @@
    "always": 0,
    "budget": 0,
    "unknown": 0,
-   "checked_at": "2026-12-31 17:10"
+   "checked_at": "2027-01-01 09:20"
   },
   {
    "id": "jinan_youth",
@@ -75,14 +75,14 @@
    "url": "https://www.jinanyouth.kr/program/policy",
    "status": "ok",
    "count": 54,
-   "message": "진행 중 53건 · 상시·연중 5건 · 예산 소진 시 1건 · 일정 확인 42건 · 마감 1건",
+   "message": "진행 중 48건 · 상시·연중 5건 · 예산 소진 시 1건 · 일정 확인 42건 · 마감 6건",
    "error": null,
-   "active": 53,
-   "closed": 1,
+   "active": 48,
+   "closed": 6,
    "always": 5,
    "budget": 1,
    "unknown": 42,
-   "checked_at": "2026-12-31 17:10"
+   "checked_at": "2027-01-01 09:20"
   },
   {
    "id": "work24",
@@ -90,19 +90,19 @@
    "short": "고용24",
    "url": "https://www.work24.go.kr/wk/a/b/1200/retriveDtlEmpSrchList.do?region=52720&webIsOut=region",
    "status": "ok",
-   "count": 65,
-   "message": "진행 중 65건",
+   "count": 59,
+   "message": "진행 중 59건",
    "error": null,
    "method": "html",
-   "active": 65,
+   "active": 59,
    "closed": 0,
    "always": 0,
    "budget": 0,
    "unknown": 0,
-   "checked_at": "2026-12-31 17:10"
+   "checked_at": "2027-01-01 09:20"
   }
  ],
- "total": 158,
+ "total": 149,
  "ok_count": 6,
  "error_count": 0
 }
